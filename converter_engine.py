@@ -169,6 +169,44 @@ def _convert_image_pil(input_paths, output_path, target_fmt, quality=90, dpi=150
     src = input_paths[0]
     src_ext = os.path.splitext(src)[1].lower()
 
+    if target_fmt == "docx":
+        from docx import Document
+        from docx.shared import Inches
+        doc = Document()
+        for p in input_paths:
+            buf = io.BytesIO()
+            if os.path.splitext(p)[1].lower() == ".svg":
+                svg_doc = pymupdf.open(p)
+                pix = svg_doc[0].get_pixmap(dpi=dpi)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                svg_doc.close()
+                img.save(buf, format="PNG")
+            else:
+                with Image.open(p) as img:
+                    img = ImageOps.exif_transpose(img).convert("RGB")
+                    img.save(buf, format="PNG")
+            buf.seek(0)
+            doc.add_picture(buf, width=Inches(6.2))
+        doc.save(output_path)
+        return {"pages": len(input_paths)}
+
+    if target_fmt == "pptx":
+        return _write_pptx_from_images(input_paths, output_path)
+
+    if target_fmt == "html":
+        import base64
+        imgs_html = []
+        for p in input_paths:
+            buf = io.BytesIO()
+            with Image.open(p) as img:
+                img = ImageOps.exif_transpose(img)
+                img.save(buf, format="PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            imgs_html.append(f'<div style="margin:16px auto;text-align:center;"><img src="data:image/png;base64,{b64}" style="max-width:100%;height:auto;border-radius:10px;"/></div>')
+        with open(output_path, "w", encoding="utf-8") as f:
+            f.write(f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>Images</title></head><body style='background:#f8fafc;padding:20px;'>{''.join(imgs_html)}</body></html>")
+        return {"images": len(input_paths)}
+
     if target_fmt == "pdf":
         return _extract_images_to_pdf(input_paths, output_path)
 
@@ -302,6 +340,7 @@ def _read_odt_structured(odt_path):
 
 
 def _read_pptx_structured(pptx_path):
+    import base64
     from pptx import Presentation
     prs = Presentation(pptx_path)
     slides = []
@@ -309,11 +348,20 @@ def _read_pptx_structured(pptx_path):
         title_text = ""
         body_items = []
         tables = []
+        images = []
         if slide.shapes.title and slide.shapes.title.text:
             title_text = slide.shapes.title.text.strip()
         for shape in slide.shapes:
             if shape == slide.shapes.title:
                 continue
+            if getattr(shape, "shape_type", None) == 13 or hasattr(shape, "image"):
+                try:
+                    img_obj = shape.image
+                    b64 = base64.b64encode(img_obj.blob).decode("ascii")
+                    ctype = img_obj.content_type or "image/png"
+                    images.append((ctype, img_obj.blob, b64))
+                except Exception:
+                    pass
             if shape.has_text_frame:
                 for p in shape.text_frame.paragraphs:
                     t = p.text.strip()
@@ -333,6 +381,7 @@ def _read_pptx_structured(pptx_path):
             "title": title_text or f"Slide {idx}",
             "items": body_items,
             "tables": tables,
+            "images": images,
             "notes": notes,
         })
     return slides
@@ -722,6 +771,132 @@ def _vtt_to_srt(vtt_text):
     return "\n\n".join(out) + "\n"
 
 
+def _write_pptx_from_images(input_paths, output_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    prs.slide_width = Inches(13.333)
+    prs.slide_height = Inches(7.5)
+    blank_layout = prs.slide_layouts[6]
+    for p in input_paths:
+        slide = prs.slides.add_slide(blank_layout)
+        buf = io.BytesIO()
+        if os.path.splitext(p)[1].lower() == ".svg":
+            svg_doc = pymupdf.open(p)
+            pix = svg_doc[0].get_pixmap(dpi=150)
+            im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            svg_doc.close()
+            iw, ih = im.size
+            im.save(buf, format="PNG")
+        else:
+            with Image.open(p) as im:
+                im = ImageOps.exif_transpose(im).convert("RGB")
+                iw, ih = im.size
+                im.save(buf, format="PNG")
+        buf.seek(0)
+        max_w, max_h = Inches(12.5), Inches(6.8)
+        scale = min(max_w / max(iw, 1), max_h / max(ih, 1))
+        w = int(iw * scale)
+        h = int(ih * scale)
+        left = int((prs.slide_width - w) / 2)
+        top = int((prs.slide_height - h) / 2)
+        slide.shapes.add_picture(buf, left, top, width=w, height=h)
+    prs.save(output_path)
+    return {"slides": len(input_paths)}
+
+
+def _write_pptx_from_blocks(blocks, output_path):
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    prs = Presentation()
+    prs.slide_width = Inches(13.333)
+    prs.slide_height = Inches(7.5)
+    slides_data = []
+    cur = {"title": "Document Summary", "lines": [], "tables": []}
+    for kind, content in blocks:
+        if kind in ("h1", "h2"):
+            if cur["lines"] or cur["tables"]:
+                slides_data.append(cur)
+            cur = {"title": str(content)[:120], "lines": [], "tables": []}
+        elif kind == "table":
+            cur["tables"].append(content)
+        else:
+            cur["lines"].append(str(content))
+            if len(cur["lines"]) >= 12:
+                slides_data.append(cur)
+                cur = {"title": cur["title"], "lines": [], "tables": []}
+    if cur["lines"] or cur["tables"] or not slides_data:
+        slides_data.append(cur)
+
+    for sdata in slides_data:
+        slide = prs.slides.add_slide(prs.slide_layouts[1])
+        if slide.shapes.title:
+            slide.shapes.title.text = sdata["title"]
+        if len(slide.placeholders) > 1 and sdata["lines"]:
+            tf = slide.placeholders[1].text_frame
+            tf.clear()
+            for idx, ln in enumerate(sdata["lines"][:12]):
+                p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
+                p.text = ln[:300]
+                p.font.size = Pt(16)
+        if sdata["tables"]:
+            rows = sdata["tables"][0][:12]
+            cols = max((len(r) for r in rows), default=1)
+            tbl = slide.shapes.add_table(len(rows), cols, Inches(0.6), Inches(1.8), Inches(12.1), Inches(4.8)).table
+            for r_i, row in enumerate(rows):
+                for c_i in range(min(cols, len(row))):
+                    tbl.cell(r_i, c_i).text = str(row[c_i])[:120]
+    prs.save(output_path)
+    return {"slides": len(slides_data)}
+
+
+def _pdf_to_pptx_preserve_all(pdf_path, output_path, dpi=180):
+    """Preserve all PDF images, vector graphics, colors, and exact page layout inside PPTX slides."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    doc = pymupdf.open(pdf_path)
+    if len(doc) == 0:
+        doc.close()
+        raise ValueError("PDF contains zero pages.")
+    first_rect = doc[0].rect
+    prs = Presentation()
+    w_in = max(4.0, min(20.0, first_rect.width / 72.0))
+    h_in = max(3.0, min(20.0, first_rect.height / 72.0))
+    if w_in >= h_in:
+        prs.slide_width = Inches(13.333)
+        prs.slide_height = Inches(round(13.333 * (h_in / w_in), 3))
+    else:
+        prs.slide_height = Inches(7.5)
+        prs.slide_width = Inches(round(7.5 * (w_in / h_in), 3))
+
+    blank_layout = prs.slide_layouts[6]
+    slide_count = 0
+    for page in doc:
+        slide = prs.slides.add_slide(blank_layout)
+        pix = page.get_pixmap(dpi=dpi, alpha=False)
+        buf = io.BytesIO()
+        im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+        im.save(buf, format="PNG")
+        buf.seek(0)
+        pw, ph = pix.width, pix.height
+        scale = min(prs.slide_width / max(pw, 1), prs.slide_height / max(ph, 1))
+        draw_w = int(pw * scale)
+        draw_h = int(ph * scale)
+        left = int((prs.slide_width - draw_w) / 2)
+        top = int((prs.slide_height - draw_h) / 2)
+        slide.shapes.add_picture(buf, left, top, width=draw_w, height=draw_h)
+        page_txt = (page.get_text("text") or "").strip()
+        if page_txt:
+            try:
+                slide.notes_slide.notes_text_frame.text = page_txt[:15000]
+            except Exception:
+                pass
+        slide_count += 1
+    doc.close()
+    prs.save(output_path)
+    return {"slides": slide_count, "preservedVisuals": True}
+
+
 def _render_pdf_pages(pdf_path, target_fmt, output_path, preview_out_path=None, dpi=150, quality=90):
     doc = pymupdf.open(pdf_path)
     total = len(doc)
@@ -733,11 +908,35 @@ def _render_pdf_pages(pdf_path, target_fmt, output_path, preview_out_path=None, 
         doc.close()
         raise ValueError("PDF contains zero pages.")
 
+    if ext == "svg":
+        if total == 1:
+            svg_txt = doc[0].get_svg_image()
+            doc.close()
+            with open(output_path, "w", encoding="utf-8") as f:
+                f.write(svg_txt)
+            return {"pages": 1, "isZip": False}
+        with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for i, page in enumerate(doc, 1):
+                if i == 1 and preview_out_path:
+                    pix = page.get_pixmap(dpi=120)
+                    Image.frombytes("RGB", [pix.width, pix.height], pix.samples).save(preview_out_path, format="PNG")
+                zf.writestr(f"page_{i:03d}_www.capzone.top.svg", page.get_svg_image())
+        doc.close()
+        return {"pages": total, "isZip": True}
+
+    def _save_pil_page(im_obj, dest, fmt_ext):
+        fmt_up = "JPEG" if fmt_ext == "jpg" else ("TIFF" if fmt_ext in ("tiff", "tif") else fmt_ext.upper())
+        if fmt_ext == "ico":
+            im_obj.convert("RGBA").save(dest, format="ICO", sizes=[(256, 256), (128, 128), (64, 64), (32, 32)])
+        elif fmt_up in ("JPEG", "WEBP", "AVIF"):
+            im_obj.save(dest, format=fmt_up, quality=int(quality))
+        else:
+            im_obj.save(dest, format=fmt_up)
+
     if total == 1:
         pix = doc[0].get_pixmap(dpi=dpi)
         im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-        buf_kwargs = {"quality": int(quality)} if ext in ("jpg", "webp", "avif") else {}
-        im.save(output_path, **buf_kwargs)
+        _save_pil_page(im, output_path, ext)
         doc.close()
         return {"pages": 1, "isZip": False}
 
@@ -747,13 +946,11 @@ def _render_pdf_pages(pdf_path, target_fmt, output_path, preview_out_path=None, 
             pix = page.get_pixmap(dpi=dpi)
             im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
             img_bytes = io.BytesIO()
-            fmt_name = "JPEG" if ext == "jpg" else ext.upper()
-            buf_kwargs = {"quality": int(quality)} if fmt_name in ("JPEG", "WEBP", "AVIF") else {}
-            im.save(img_bytes, format=fmt_name, **buf_kwargs)
+            _save_pil_page(im, img_bytes, ext)
             if i == 1 and preview_out_path:
                 with open(preview_out_path, "wb") as pf:
-                    pf.write(img_bytes.getvalue())
-            zf.writestr(f"page_{i:03d}_CapZone.{ext}", img_bytes.getvalue())
+                    im.save(pf, format="PNG")
+            zf.writestr(f"page_{i:03d}_www.capzone.top.{ext}", img_bytes.getvalue())
     doc.close()
     return {"pages": total, "isZip": True}
 
@@ -776,14 +973,14 @@ def convert(payload):
     image_exts = {".png", ".jpg", ".jpeg", ".webp", ".avif", ".heic", ".heif", ".tiff", ".tif", ".bmp", ".gif", ".ico", ".tga", ".svg"}
     raster_targets = {"png", "jpg", "jpeg", "webp", "avif", "tiff", "tif", "bmp", "gif", "ico", "tga", "svg"}
 
-    # 1. Image(s) -> Image / PDF
-    if src_ext in image_exts and (target_fmt in raster_targets or target_fmt == "pdf"):
+    # 1. Image(s) -> Image / PDF / DOCX / PPTX / HTML
+    if src_ext in image_exts and (target_fmt in raster_targets or target_fmt in ("pdf", "docx", "pptx", "html")):
         meta = _convert_image_pil(input_paths, output_path, target_fmt, quality=quality, dpi=dpi)
         return {"success": True, "meta": meta}
 
-    # 2. PDF -> DOCX / Raster Images / TXT / MD / HTML / RTF / ODT / XLSX / CSV / JSON
+    # 2. PDF -> DOCX / PPTX / Raster Images / TXT / MD / HTML / RTF / ODT / XLSX / CSV / JSON
     if src_ext == ".pdf":
-        if target_fmt in ("png", "jpg", "jpeg", "webp", "tiff", "tif", "bmp", "gif"):
+        if target_fmt in ("png", "jpg", "jpeg", "webp", "avif", "tiff", "tif", "bmp", "gif", "ico", "tga", "svg"):
             meta = _render_pdf_pages(src, target_fmt, output_path, preview_out_path=preview_path, dpi=dpi, quality=quality)
             return {"success": True, "meta": meta}
 
@@ -796,18 +993,23 @@ def convert(payload):
                 return {"success": True, "meta": {"engine": "pdf2docx"}}
             except Exception:
                 doc = pymupdf.open(src)
-                blocks = []
+                from docx import Document
+                from docx.shared import Inches
+                docx_out = Document()
                 for idx, page in enumerate(doc, 1):
+                    if idx > 1:
+                        docx_out.add_page_break()
+                    pix = page.get_pixmap(dpi=max(int(dpi or 150), 160), alpha=False)
+                    buf = io.BytesIO()
+                    Image.frombytes("RGB", [pix.width, pix.height], pix.samples).save(buf, format="PNG")
+                    buf.seek(0)
+                    docx_out.add_picture(buf, width=Inches(6.2))
                     txt = page.get_text("text").strip()
                     if txt:
-                        if idx > 1:
-                            blocks.append(("h3", f"Page {idx}"))
-                        for line in txt.splitlines():
-                            if line.strip():
-                                blocks.append(("p", line.strip()))
+                        docx_out.add_paragraph(txt)
                 doc.close()
-                _write_docx_from_blocks(blocks, output_path)
-                return {"success": True, "meta": {"engine": "pymupdf-fallback"}}
+                docx_out.save(output_path)
+                return {"success": True, "meta": {"engine": "pymupdf-visual-fallback"}}
 
         if target_fmt == "pdf":
             doc = pymupdf.open(src)
@@ -815,6 +1017,10 @@ def convert(payload):
             pages = len(doc)
             doc.close()
             return {"success": True, "meta": {"pages": pages, "compressed": True}}
+
+        if target_fmt == "pptx":
+            meta = _pdf_to_pptx_preserve_all(src, output_path, dpi=max(int(dpi or 150), 180))
+            return {"success": True, "meta": meta}
 
         doc = pymupdf.open(src)
         blocks = []
@@ -851,6 +1057,9 @@ def convert(payload):
         if target_fmt == "odt":
             _write_odt_from_blocks(blocks, output_path)
             return {"success": True, "meta": {"pages": pages}}
+        if target_fmt == "pptx":
+            meta = _write_pptx_from_blocks(blocks, output_path)
+            return {"success": True, "meta": meta}
         if target_fmt in ("csv", "xlsx", "json", "xml"):
             rows = [[line.strip()] for txt in raw_pages_txt for line in txt.splitlines() if line.strip()]
             return _export_tabular({"PDF_Lines": rows}, target_fmt, output_path)
@@ -858,7 +1067,7 @@ def convert(payload):
     # 3. Spreadsheets & Tabular Formats (XLSX, CSV, JSON, XML)
     if src_ext in (".xlsx", ".xlsm", ".csv", ".json", ".xml"):
         sheets = _read_spreadsheet_rows(src, src_ext)
-        if target_fmt in ("xlsx", "csv", "json", "xml", "html", "md", "txt", "pdf", "docx", "rtf", "odt", "png", "jpg", "jpeg", "webp"):
+        if target_fmt in ("xlsx", "csv", "json", "xml", "html", "md", "txt", "pdf", "docx", "pptx", "rtf", "odt", "png", "jpg", "jpeg", "webp"):
             return _export_tabular(sheets, target_fmt, output_path, preview_path=preview_path, dpi=dpi, quality=quality)
 
     # 4. PowerPoint Presentations (PPTX)
@@ -869,6 +1078,10 @@ def convert(payload):
         for s in slides:
             blocks.append(("h2", f"Slide {s['num']}: {s['title']}"))
             items_html = "".join(f"<li>{html_lib.escape(it)}</li>" for it in s["items"])
+            imgs_html = "".join(
+                f"<div style='margin:10px 0'><img src='data:{ctype};base64,{b64}' style='max-width:100%;max-height:360px;border-radius:8px;'/></div>"
+                for ctype, _blob, b64 in s.get("images", [])
+            )
             tbl_html = ""
             for t in s["tables"]:
                 blocks.append(("table", t))
@@ -882,7 +1095,7 @@ def convert(payload):
             slide_html.append(
                 f"<div class='slide-card'><div class='slide-badge'>Slide {s['num']}</div>"
                 f"<h1>{html_lib.escape(s['title'])}</h1>"
-                f"<ul>{items_html}</ul>{tbl_html}{notes_html}</div>"
+                f"{imgs_html}<ul>{items_html}</ul>{tbl_html}{notes_html}</div>"
             )
         combined_html = "\n".join(slide_html)
         if target_fmt == "pdf":
@@ -973,6 +1186,9 @@ def convert(payload):
     if target_fmt == "docx":
         _write_docx_from_blocks(blocks, output_path)
         return {"success": True, "meta": {"blocks": len(blocks)}}
+    if target_fmt == "pptx":
+        meta = _write_pptx_from_blocks(blocks, output_path)
+        return {"success": True, "meta": meta}
     if target_fmt == "odt":
         _write_odt_from_blocks(blocks, output_path)
         return {"success": True, "meta": {"blocks": len(blocks)}}
@@ -992,6 +1208,26 @@ def convert(payload):
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(_blocks_to_text(blocks))
         return {"success": True, "meta": {"blocks": len(blocks)}}
+    if target_fmt in ("srt", "vtt"):
+        lines_out = []
+        t_cur = 0
+        idx_out = 1
+        for _, c in blocks:
+            txt_c = str(c).strip()
+            if not txt_c:
+                continue
+            s_ms = t_cur * 1000
+            e_ms = (t_cur + 3) * 1000
+            def _fmt_ts(ms_v, sep=","):
+                h = ms_v // 3600000; m = (ms_v % 3600000) // 60000; sec = (ms_v % 60000) // 1000; ml = ms_v % 1000
+                return f"{h:02d}:{m:02d}:{sec:02d}{sep}{ml:03d}"
+            lines_out.append(f"{idx_out}\n{_fmt_ts(s_ms, ',' if target_fmt=='srt' else '.')} --> {_fmt_ts(e_ms, ',' if target_fmt=='srt' else '.')}\n{txt_c}")
+            idx_out += 1
+            t_cur += 3
+        content_sub = ("WEBVTT\n\n" if target_fmt == "vtt" else "") + "\n\n".join(lines_out) + "\n"
+        with open(output_path, "w", encoding="utf-8") as f:
+            f.write(content_sub)
+        return {"success": True, "meta": {"blocks": idx_out - 1}}
     if target_fmt in ("xlsx", "csv", "json", "xml"):
         tbls = [c for k, c in blocks if k == "table"]
         if tbls:
@@ -1088,6 +1324,9 @@ def _export_tabular(sheets, target_fmt, output_path, preview_path=None, dpi=150,
     if target_fmt == "docx":
         _write_docx_from_blocks(blocks, output_path)
         return {"success": True, "meta": {"sheets": len(sheets)}}
+    if target_fmt == "pptx":
+        meta = _write_pptx_from_blocks(blocks, output_path)
+        return {"success": True, "meta": meta}
     if target_fmt == "rtf":
         _write_rtf_from_blocks(blocks, output_path)
         return {"success": True, "meta": {"sheets": len(sheets)}}

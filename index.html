@@ -1843,14 +1843,14 @@
         <div class="flex items-center justify-between text-xs">
           <span id="srtProgressTitle" class="font-bold text-slate-900 flex items-center gap-2">
             <svg class="w-4 h-4 text-purple-600 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-            Generating captions...
+            ඔයාගේ Subtitles හදන ගමන් ඉන්නේ... ⚡
           </span>
           <span id="srtProgressPct" class="font-mono font-bold text-purple-600">0%</span>
         </div>
         <div class="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
           <div id="srtProgressBar" class="bg-gradient-to-r from-purple-600 to-indigo-600 h-full rounded-full transition-all duration-300" style="width: 15%"></div>
         </div>
-        <p id="srtProgressSubtitle" class="text-xs text-slate-500">Sent securely, then deleted. Nothing is stored on our servers.</p>
+        <p id="srtProgressSubtitle" class="text-xs text-slate-600 font-medium">Freeze වෙලා නෑ හොඳේ! මම Audio එක අහලා ලස්සනට ගලපන ගමන් ඉන්නේ... 🎧</p>
       </div>
 
       <div class="text-[11px] text-slate-400 text-center">
@@ -2385,7 +2385,7 @@
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
           <label class="text-xs font-bold text-slate-700 flex items-center justify-between">
             <span class="flex items-center gap-1.5"><svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg> Target Translation Language</span>
-            <span class="text-[10px] text-indigo-700 font-bold bg-indigo-100 px-2.5 py-0.5 rounded-full border border-indigo-200">Neural Engine</span>
+            <span class="text-[10px] text-indigo-700 font-bold bg-indigo-100 px-2.5 py-0.5 rounded-full border border-indigo-200">KaveezCloud Studio</span>
           </label>
           <select id="srtTranslateTargetLang"
             class="w-full px-4 py-3.5 bg-white border border-slate-200 rounded-xl text-slate-900 outline-none focus:border-indigo-500 transition-colors shadow-xs text-sm font-semibold">
@@ -2696,7 +2696,7 @@
       
       <!-- Model Selector -->
       <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-        <label class="text-xs font-bold text-slate-700">Select Neural Cutout Model</label>
+        <label class="text-xs font-bold text-slate-700">Select Cutout Precision Mode</label>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="cursor-pointer">
             <input type="radio" name="bgModelChoice" value="birefnet-general" checked class="peer sr-only" id="bgModelBirefnet" />
@@ -3457,7 +3457,23 @@
         if (!contentToParse) contentToParse = window.lastGeneratedSrtContent || '';
         if (textEl) { textEl.classList.remove('unicode-font'); textEl.classList.add('legacy-font'); }
       } else if (fontType === 'english') {
-        contentToParse = window.lastGeneratedSrtEnglish || window.lastGeneratedSrtUnicode || window.lastGeneratedSrtContent || '';
+        contentToParse = window.lastGeneratedSrtEnglish || '';
+        if (!contentToParse && (window.lastGeneratedSrtUnicode || window.lastGeneratedSrtContent) && !window._fetchingEnPreview) {
+          window._fetchingEnPreview = true;
+          const srcBase = window.lastGeneratedSrtUnicode || window.lastGeneratedSrtContent;
+          fetch(`${window.API_BASE_URL || ''}/api/translate-srt`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ srt: srcBase, targetLanguage: 'English' })
+          }).then(r => r.json()).then(d => {
+            window._fetchingEnPreview = false;
+            if (d && d.srt) {
+              window.lastGeneratedSrtEnglish = d.srt;
+              if (window.currentPreviewFont === 'english') window.setPlayerFont('english');
+            }
+          }).catch(() => { window._fetchingEnPreview = false; });
+        }
+        if (!contentToParse) contentToParse = window.lastGeneratedSrtUnicode || window.lastGeneratedSrtContent || '';
         if (textEl) { textEl.classList.remove('legacy-font'); textEl.classList.add('unicode-font'); }
       } else {
         contentToParse = window.lastGeneratedSrtUnicode || window.lastGeneratedSrtContent || '';
@@ -4109,21 +4125,24 @@
       const scPct = document.getElementById('srtScannerPct');
       if (scPct) scPct.innerText = `${pct}%`;
       const scTitle = document.getElementById('srtScannerTitle');
-      if (scTitle) scTitle.innerText = activeStep >= 5 ? 'Subtitles Ready! 🎉' : 'Generating Subtitles...';
+      if (scTitle) scTitle.innerText = activeStep >= 5 ? 'Subtitles Ready! 🎉' : 'Subtitles හදන ගමන් ඉන්නේ... ⚡';
       const scSub = document.getElementById('srtScannerSubtitle');
-      if (scSub && options.statusMsg) scSub.innerText = options.statusMsg;
+      if (scSub && options.statusMsg) {
+        scSub.innerText = options.statusMsg;
+        window._lastSrtSseMsgAt = Date.now();
+      }
 
       const titleEl = document.getElementById('srtProgressTitle');
       const subtitleEl = document.getElementById('srtProgressSubtitle');
       if (activeStep >= 5) {
-        if (titleEl) titleEl.innerHTML = 'All done! 🎉';
-        if (subtitleEl) subtitleEl.innerText = 'Subtitles generated successfully! Starting download...';
+        if (titleEl) titleEl.innerHTML = 'හරි! ඔක්කොම ලස්සනට ready! 🎉';
+        if (subtitleEl) subtitleEl.innerText = 'Subtitles සාර්ථකව සකසා අවසන්! දැන් Preview බලලා Download කරන්න.';
       } else {
-        if (titleEl && titleEl.innerHTML.includes('All done')) titleEl.innerHTML = 'Generating captions...';
+        if (titleEl && (titleEl.innerHTML.includes('All done') || titleEl.innerHTML.includes('ready'))) titleEl.innerHTML = 'ඔයාගේ Subtitles හදන ගමන් ඉන්නේ... ⚡';
         if (options.statusMsg) {
           if (subtitleEl) subtitleEl.innerText = options.statusMsg;
-        } else if (subtitleEl && subtitleEl.innerText.includes('Subtitles generated')) {
-          subtitleEl.innerText = 'Sent securely, then deleted. Nothing is stored on our servers.';
+        } else if (subtitleEl && subtitleEl.innerText.includes('සාර්ථකව')) {
+          subtitleEl.innerText = 'Freeze වෙලා නෑ හොඳේ! මම Audio එක අහලා හදන ගමන් ඉන්නේ...';
         }
       }
 
@@ -4146,61 +4165,61 @@
         }
       }
 
-      // Step 2: Uploading audio
+      // Step 2: Audio scan
       const s2 = document.getElementById('stepUploadingAudio');
       if (s2) {
         if (activeStep > 2) {
           s2.className = 'flex items-center gap-3 text-xs sm:text-sm text-emerald-400 font-medium transition-all';
-          s2.innerHTML = `${checkIcon}<span class="step-label">Neural Acoustic Analysis</span>`;
+          s2.innerHTML = `${checkIcon}<span class="step-label">හඬ පරීක්ෂාව (Audio Scan)</span>`;
         } else if (activeStep === 2) {
           s2.className = 'flex items-center gap-3 text-xs sm:text-sm font-semibold text-white transition-all';
-          s2.innerHTML = `${spinIcon}<span class="step-label">Neural Acoustic Analysis</span>`;
+          s2.innerHTML = `${spinIcon}<span class="step-label">හඬ පරීක්ෂාව (Audio Scan)</span>`;
         } else {
           s2.className = 'flex items-center gap-3 text-xs sm:text-sm text-zinc-500 font-normal transition-all';
-          s2.innerHTML = `${pendingIcon}<span class="step-label">Neural Acoustic Analysis</span>`;
+          s2.innerHTML = `${pendingIcon}<span class="step-label">හඬ පරීක්ෂාව (Audio Scan)</span>`;
         }
       }
 
-      // Step 3: Speech Recognition
+      // Step 3: Speech Recognition & Sinhala Correction
       const s3 = document.getElementById('stepGeneratingCaptions');
       const partText = options.partsText || (options.part !== undefined ? `${options.part} of ${options.totalParts || 4} parts done` : (activeStep >= 4 ? '4 of 4 parts done' : '0 of 4 parts done'));
       if (s3) {
         if (activeStep > 3) {
           s3.innerHTML = `
             <div class="flex items-center gap-3 text-xs sm:text-sm text-emerald-400 font-medium">
-              ${checkIcon}<span class="step-label">CapZone Studio Speech Recognition</span>
+              ${checkIcon}<span class="step-label">දෙබස් හඳුනාගැනීම &amp; සැකසීම</span>
             </div>
             <div id="srtPartsCount" class="text-xs text-purple-300/70 ml-8 mt-1 font-normal">${partText}</div>
           `;
         } else if (activeStep === 3) {
           s3.innerHTML = `
             <div class="flex items-center gap-3 text-xs sm:text-sm font-semibold text-white">
-              ${spinIcon}<span class="step-label">CapZone Studio Speech Recognition</span>
+              ${spinIcon}<span class="step-label">දෙබස් හඳුනාගැනීම &amp; සැකසීම</span>
             </div>
             <div id="srtPartsCount" class="text-xs text-purple-300/70 ml-8 mt-1 font-normal">${partText}</div>
           `;
         } else {
           s3.innerHTML = `
             <div class="flex items-center gap-3 text-xs sm:text-sm text-zinc-500 font-normal">
-              ${pendingIcon}<span class="step-label">CapZone Studio Speech Recognition</span>
+              ${pendingIcon}<span class="step-label">දෙබස් හඳුනාගැනීම &amp; සැකසීම</span>
             </div>
             <div id="srtPartsCount" class="text-xs text-zinc-400 ml-8 mt-1 font-normal">${partText}</div>
           `;
         }
       }
 
-      // Step 4: Precision Timeline Synchronization
+      // Step 4: KaveezCloud Time Sync
       const s4 = document.getElementById('stepAligningTiming');
       if (s4) {
         if (activeStep > 4) {
           s4.className = 'flex items-center gap-3 text-xs sm:text-sm text-emerald-400 font-medium transition-all';
-          s4.innerHTML = `${checkIcon}<span class="step-label">Precision Timeline Synchronization</span>`;
+          s4.innerHTML = `${checkIcon}<span class="step-label">KaveezCloud Time Sync</span>`;
         } else if (activeStep === 4) {
           s4.className = 'flex items-center gap-3 text-xs sm:text-sm font-semibold text-white transition-all';
-          s4.innerHTML = `${spinIcon}<span class="step-label">Precision Timeline Synchronization</span>`;
+          s4.innerHTML = `${spinIcon}<span class="step-label">KaveezCloud Time Sync</span>`;
         } else {
           s4.className = 'flex items-center gap-3 text-xs sm:text-sm text-zinc-500 font-normal transition-all';
-          s4.innerHTML = `${pendingIcon}<span class="step-label">Precision Timeline Synchronization</span>`;
+          s4.innerHTML = `${pendingIcon}<span class="step-label">KaveezCloud Time Sync</span>`;
         }
       }
 
@@ -4234,8 +4253,40 @@
     window._isSrtCancelled = false;
     window._currentSrtPercent = 0;
 
+    window.stopSrtFunTicker = function () {
+      if (window._srtFunTimer) { clearInterval(window._srtFunTimer); window._srtFunTimer = null; }
+    };
+    window.startSrtFunTicker = function () {
+      window.stopSrtFunTicker();
+      const startTs = Date.now();
+      window._lastSrtSseMsgAt = 0;
+      const funMsgs = [
+        'Freeze වෙලා නෑ හොඳේ! මම Audio එක හොඳට අහලා වචන ගලපන ගමන් ඉන්නේ... 🎧',
+        'හදන ගමන් ඉන්නේ, තත්පර කිහිපයකින් ලස්සනට ready වෙයි! Chill එකේ ඉන්න 😎',
+        'KaveezCloud Smart Engine එකෙන් Music අයින් කරලා දෙබස් විතරක් ගන්න ගමන්... ⚡',
+        'වැරදි සිංහල අකුරු, පිල්ලම් හරියටම හදලා සකසන ගමන් ඉන්නේ... ✍️',
+        'Freeze වෙලා නෑ! හිතලා වචන දාන්නේ නැතුව audio එකටම ගැළපෙන්න හදනවා... 🎬',
+        'Time ටික millisecond එකටම sync කරන ගමන් ඉන්නේ... ⏱️'
+      ];
+      let fIdx = 0;
+      window._srtFunTimer = setInterval(() => {
+        if (window._isSrtCancelled) { window.stopSrtFunTicker(); return; }
+        if (Date.now() - (window._lastSrtSseMsgAt || 0) < 3800) return;
+        const sec = Math.floor((Date.now() - startTs) / 1000);
+        const mm = Math.floor(sec / 60), ss = sec % 60;
+        const tTag = (mm > 0 ? `${mm}m ` : '') + `${ss}s`;
+        const msg = `${funMsgs[fIdx % funMsgs.length]} (${tTag})`;
+        fIdx++;
+        const subEl = document.getElementById('srtProgressSubtitle');
+        const scSubEl = document.getElementById('srtScannerSubtitle');
+        if (subEl) subEl.innerText = msg;
+        if (scSubEl) scSubEl.innerText = msg;
+      }, 4200);
+    };
+
     function cancelSrtGeneration() {
       window._isSrtCancelled = true;
+      window.stopSrtFunTicker();
 
       if (window.currentSrtXhr) {
         try { window.currentSrtXhr.abort(); } catch (e) { }
@@ -4502,6 +4553,7 @@
             clearInterval(animInterval);
             eventSource.close();
           } else if (data.status === 'error') {
+            if (stepsPrefix === 'srt' && typeof window.stopSrtFunTicker === 'function') window.stopSrtFunTicker();
             document.getElementById(stepsPrefix + 'ProgressCard').style.display = 'none';
             const submitBtn = document.getElementById(stepsPrefix === 'img' ? 'imageGenerateBtn' : stepsPrefix + 'SubmitBtn');
             if (submitBtn) submitBtn.disabled = false;
@@ -4716,13 +4768,13 @@
       const durationFormatted = formatTimeSec(durationSecs);
       if (durationEl) durationEl.innerText = `${durationFormatted} (${(fileSize / (1024 * 1024)).toFixed(1)} MB)`;
 
-      // A. Duration Check: Max 2 Hours (7200 seconds / 120 minutes)
-      if (durationSecs > 7200) {
-        if (tierEl) tierEl.innerHTML = `<span class="text-red-400 font-bold">Exceeds 2-Hour Limit</span>`;
+      // A. Duration Check: Max 3 Hours (10800 seconds / 180 minutes)
+      if (durationSecs > 10800) {
+        if (tierEl) tierEl.innerHTML = `<span class="text-red-400 font-bold">Exceeds 3-Hour Limit</span>`;
         if (statusEl) statusEl.innerHTML = `<span class="text-red-400 font-bold">Rejected</span>`;
         if (alertEl) {
           alertEl.className = 'p-3 rounded-xl text-xs bg-red-500/20 border border-red-500/40 text-red-300 flex items-start gap-2.5';
-          alertEl.innerHTML = `<i data-lucide="x-circle" class="w-4 h-4 text-red-400 shrink-0 mt-0.5"></i> <div><strong>System Limit Exceeded:</strong> Video is ${durationFormatted}! Maximum allowed duration is 2 hours (120 minutes). Please trim your video.</div>`;
+          alertEl.innerHTML = `<i data-lucide="x-circle" class="w-4 h-4 text-red-400 shrink-0 mt-0.5"></i> <div><strong>System Limit Exceeded:</strong> Video is ${durationFormatted}! Maximum allowed duration is 3 hours (180 minutes). Please trim your video.</div>`;
         }
         if (submitBtn) submitBtn.disabled = true;
         if (window.lucide) window.lucide.createIcons();
@@ -4743,12 +4795,12 @@
         return;
       }
 
-      // 100% Free & Unlimited generation powered by CapZone Studio Engine
-      if (tierEl) tierEl.innerHTML = `<span class="text-emerald-400 font-bold">CapZone Engine</span> <span class="text-emerald-300 text-xs font-semibold">(Up to 2 Hours)</span>`;
-      if (statusEl) statusEl.innerHTML = `<span class="text-emerald-400 font-bold">● Free & Unlimited</span>`;
+      // 100% Free & Unlimited generation powered by KaveezCloud Studio
+      if (tierEl) tierEl.innerHTML = `<span class="text-emerald-400 font-bold">KaveezCloud Engine</span> <span class="text-emerald-300 text-xs font-semibold">(Up to 3 Hours)</span>`;
+      if (statusEl) statusEl.innerHTML = `<span class="text-emerald-400 font-bold">● Free &amp; Unlimited</span>`;
       if (alertEl) {
         alertEl.className = 'p-3 rounded-xl text-xs bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 flex items-start gap-2.5';
-        alertEl.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i> <div><strong>Ready to Generate:</strong> Spoken dialogue will be transcribed into Sinhala & English script with CapZone millisecond acoustic alignment. 100% Free for videos up to 2 hours!</div>`;
+        alertEl.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i> <div><strong>Ready to Generate:</strong> Spoken dialogue will be detected from your audio and refined cleanly into Unicode, FM-Abhaya &amp; English subtitles. Free up to 3 hours!</div>`;
       }
       if (submitBtn) submitBtn.disabled = false;
       if (window.lucide) window.lucide.createIcons();
@@ -4966,7 +5018,7 @@
       }
       if (!currentSrtFile) { showPopup('Please upload a file!', 'Error', 'error'); return; }
       if (currentSrtFile.size > 2048 * 1024 * 1024) {
-        showPopup('කරුණාකර 500MB ට වඩා කුඩා වීඩියෝවක් ලබා දෙන්න. (Max 500MB upload limit)', 'File Too Large', 'error');
+        showPopup('කරුණාකර 2GB (2048MB) ට වඩා කුඩා වීඩියෝවක් ලබා දෙන්න. (Max 2GB upload limit)', 'File Too Large', 'error');
         return;
       }
       if (window.currentMediaDuration && window.currentMediaDuration > 10800) {
@@ -5002,9 +5054,9 @@
       const cardDlBtnInit = document.getElementById('srtDirectDownloadCardBtn');
       if (cardDlBtnInit) cardDlBtnInit.style.display = 'none';
       const progressTitleInit = document.getElementById('srtProgressTitle');
-      if (progressTitleInit) progressTitleInit.innerText = 'Generating captions...';
+      if (progressTitleInit) progressTitleInit.innerText = 'ඔයාගේ Subtitles හදන ගමන් ඉන්නේ... ⚡';
       const progressSubtitleInit = document.getElementById('srtProgressSubtitle');
-      if (progressSubtitleInit) progressSubtitleInit.innerText = 'Sent securely, then deleted. Nothing is stored on our servers.';
+      if (progressSubtitleInit) progressSubtitleInit.innerText = 'Freeze වෙලා නෑ හොඳේ! මම Audio එක අහලා ලස්සනට ගලපන ගමන්... 🎧';
 
       const badge = document.getElementById('apiStatusBadge');
       if (badge) {
@@ -5027,7 +5079,8 @@
       window.currentSrtAbortController = new AbortController();
       window._isSrtCancelled = false;
       window._currentSrtPercent = 0;
-      updateSrtStepUI(1, { percent: 0, statusMsg: 'ගොනුව සකසමින් පවතී... (0%)' });
+      updateSrtStepUI(1, { percent: 0, statusMsg: 'ගොනුව ලැහැස්ති කරමින්... Freeze වෙලා නෑ හොඳේ! (0%)' });
+      if (typeof window.startSrtFunTicker === 'function') window.startSrtFunTicker();
       const es = setupProgressTracker(clientId, 'srt', 'srtProgressBar');
 
       // Optimize upload for short/small clips (<= 12MB & <= 3m) with strict 5s timeout so long/large videos never freeze Chrome RAM
@@ -5093,6 +5146,7 @@
         if (window._isSrtRenderedNow) return;
         window._isSrtRenderedNow = true;
         setTimeout(() => { window._isSrtRenderedNow = false; }, 4000);
+        if (typeof window.stopSrtFunTicker === 'function') window.stopSrtFunTicker();
 
         if (window.currentSrtSmoothTimer) {
           clearInterval(window.currentSrtSmoothTimer);
@@ -5122,7 +5176,7 @@
         window.lastGeneratedSrtContent = data.srt;
         window.lastGeneratedSrtUnicode = data.srtUnicode || data.srt;
         window.lastGeneratedSrtLegacy = data.srtLegacy || data.srt;
-        if (isEnglish) window.lastGeneratedSrtEnglish = data.srt;
+        window.lastGeneratedSrtEnglish = data.srtEnglish || (isEnglish ? data.srt : '');
         const downloadFileName = buildCapZoneFileName({
           originalName: srtName,
           type: 'srt',
@@ -5513,6 +5567,7 @@
 
       xhr.onerror = function () {
         if (window._isSrtCancelled) return;
+        if (typeof window.stopSrtFunTicker === 'function') window.stopSrtFunTicker();
         window.currentSrtXhr = null;
         if (window.currentSrtSmoothTimer) {
           clearInterval(window.currentSrtSmoothTimer);
@@ -5553,11 +5608,14 @@
                 const cJson = await cRes.json();
                 if (!cRes.ok || !cJson.success) throw new Error(cJson.error || 'Chunk upload failed');
                 completedChunks++;
+                const rawPct = Math.round((completedChunks / totalChunks) * 100);
+                const doneMb = Math.min(fileToUpload.size, completedChunks * CHUNK_BYTES) / (1024 * 1024);
+                const totMb = fileToUpload.size / (1024 * 1024);
                 const upPct = Math.min(34, Math.round(5 + (completedChunks / totalChunks) * 29));
                 window._currentSrtPercent = Math.max(window._currentSrtPercent || 0, upPct);
                 updateSrtStepUI(2, {
                   percent: window._currentSrtPercent,
-                  statusMsg: `වීඩියෝව Upload වෙමින් පවතී... (${Math.round((completedChunks / totalChunks) * 100)}%)`
+                  statusMsg: `Upload වෙමින් පවතී... Freeze වෙලා නෑ හොඳේ! (${rawPct}% · ${doneMb.toFixed(0)}/${totMb.toFixed(0)} MB) 🚀`
                 });
                 return;
               } catch (e) {
@@ -5567,7 +5625,8 @@
             }
             throw lastErr || new Error('Chunk upload failed after retries');
           };
-          const workerCount = Math.min(2, totalChunks);
+          const isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+          const workerCount = Math.min(isLocalHost ? 4 : 2, totalChunks);
           await Promise.all(Array.from({ length: workerCount }, async () => {
             while (nextIdx < totalChunks && !window._isSrtCancelled) {
               const ci = nextIdx++;
@@ -5575,7 +5634,7 @@
             }
           }));
           if (window._isSrtCancelled) return;
-          updateSrtStepUI(2, { percent: 35, statusMsg: 'වීඩියෝ කොටස් එක් කරමින් පවතී...' });
+          updateSrtStepUI(2, { percent: 35, statusMsg: 'කෑලි ටික KaveezCloud එකේ එකතු කරන ගමන් ඉන්නේ... ⚡' });
           const finRes = await fetch(`${window.API_BASE_URL || ''}/api/upload-chunk?uploadId=${uploadId}&totalChunks=${totalChunks}&fileName=${encodeURIComponent(srtOriginalName)}&finalize=1`, {
             method: 'POST',
             headers: { 'x-user-email': userEmail }
@@ -5597,6 +5656,7 @@
           }));
           return;
         } catch (chunkErr) {
+          if (typeof window.stopSrtFunTicker === 'function') window.stopSrtFunTicker();
           console.warn('[Chunked Upload Error]:', chunkErr);
           if (es) { try { es.close(); } catch (e) { } }
           document.getElementById('srtSubmitBtn').disabled = false;

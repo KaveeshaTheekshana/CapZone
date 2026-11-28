@@ -2538,7 +2538,7 @@ function extractAudioBuffer(filePath, fallbackBuffer) {
 
 // Approach 1: Facebook Meta MMS / Wav2Vec2 Sinhala Forced Alignment
 
-// 100% Free Local Meta MMS + NLLB-200 Neural Subtitle Engine Runner
+// CapZone Studio Local Speech & Sinhala Orthography Engine Runner
 function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLimit = 1, clientId) {
     return new Promise((resolve, reject) => {
         const pyBin = (typeof getPythonCommand === 'function') ? getPythonCommand() : (process.platform === 'win32' ? 'py' : 'python3');
@@ -2552,9 +2552,26 @@ function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLi
             return reject(new Error("mms_engine.py not found"));
         }
 
+        const funLines = [
+            'Freeze වෙලා නෑ හොඳේ! මම Audio එක අහලා දෙබස් හඳුනාගන්න ගමන් ඉන්නේ... 🎧',
+            'වචනෙන් වචනේ පරිස්සමට check කරලා ගලපන ගමන් ඉන්නේ... ⚡',
+            'KaveezCloud Engine එකෙන් වැඩේ ලස්සනට හදන ගමන් ඉන්නේ...',
+            'Music හා පසුබිම් ශබ්ද අයින් කරලා කතා කරන ටික විතරක් ගන්න ගමන්... 🎬',
+            'සිංහල අකුරු, පිල්ලම් වැරදි හදලා නියමෙටම සකසන ගමන් ඉන්නේ... ✍️',
+            'Time ටික millisecond එකටම set කරන ගමන්... තව චුට්ටයි! ⏱️'
+        ];
+        let funIdx = 0;
+        let lastProgressPct = 20;
+        let lastStepNum = 2;
+
         if (clientId) {
-            sendProgress(clientId, `CapZone Studio: Starting speech recognition (${targetLanguage})...`, 'processing', { step: 2, percent: 25 });
+            sendProgress(clientId, `වැඩේ පටන් ගත්තා! Audio එක පරීක්ෂා කරන ගමන් (${targetLanguage})... 🚀`, 'processing', { step: 2, percent: 20 });
         }
+
+        const heartbeat = clientId ? setInterval(() => {
+            funIdx = (funIdx + 1) % funLines.length;
+            sendProgress(clientId, funLines[funIdx], 'processing', { step: lastStepNum, percent: lastProgressPct });
+        }, 12000) : null;
 
         const pythonProcess = require('child_process').spawn(pyBin, ['-u', scriptPath, audioFilePath, targetLanguage, String(wordsLimit), ffmpegCmd], {
             env: { ...process.env, PYTHONIOENCODING: 'utf-8', MALLOC_ARENA_MAX: '2', OMP_NUM_THREADS: '2' }
@@ -2565,30 +2582,53 @@ function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLi
         pythonProcess.stdout.on('data', (d) => { dataStr += d.toString(); });
         pythonProcess.stderr.on('data', (d) => {
             errStr += d.toString();
-            const s = d.toString().trim();
-            if (s) {
-                console.log(`[Meta MMS Engine]:`, s);
-                if (clientId) {
-                    if (s.includes('Decoding 16kHz PCM')) {
-                        sendProgress(clientId, 'Decoding 16kHz audio waveform...', 'processing', { step: 2, percent: 25 });
-                    } else if (s.includes('active speech windows')) {
-                        sendProgress(clientId, 'Detected active speech windows across timeline...', 'processing', { step: 2, percent: 35 });
-                    } else if (s.includes('Analyzed dialogue segment')) {
-                        sendProgress(clientId, 'CapZone Studio: Analyzing dialogue segments...', 'processing', { step: 3, percent: 50 });
-                    } else if (s.includes('Transcribing spoken Sinhala') || s.includes('Transcription progress')) {
-                        sendProgress(clientId, 'Transcribed speech dialogue with CapZone Engine...', 'processing', { step: 3, percent: 65 });
-                    } else if (s.includes('Resolving spoken English')) {
-                        sendProgress(clientId, 'Aligning bilingual Sinhala & English terms...', 'processing', { step: 3, percent: 75 });
-                    } else if (s.includes('Meta NLLB-200')) {
-                        sendProgress(clientId, 'Translating dialogue with CapZone Neural Translator...', 'processing', { step: 3, percent: 80 });
-                    } else if (s.includes('Pipeline Ready') || s.includes('Meta MMS') || s.includes('Forced Alignment Engine')) {
-                        sendProgress(clientId, 'CapZone Studio: Synchronizing word-level millisecond timestamps...', 'processing', { step: 4, percent: 90 });
+            const lines = d.toString().split(/\r?\n/);
+            for (const rawLn of lines) {
+                const s = rawLn.trim();
+                if (!s) continue;
+                console.log(`[CapZone Speech Engine]:`, s);
+                if (!clientId) continue;
+                if (s.includes('Audio extract')) {
+                    lastStepNum = 1; lastProgressPct = Math.max(lastProgressPct, 24);
+                    sendProgress(clientId, 'වීඩියෝවෙන් Audio එක වෙන් කරගන්න ගමන්... Freeze වෙලා නෑ හොඳේ! 🎧', 'processing', { step: 1, percent: lastProgressPct });
+                } else if (s.includes('Speech scan found')) {
+                    lastStepNum = 2; lastProgressPct = Math.max(lastProgressPct, 35);
+                    sendProgress(clientId, 'Music ටික අයින් කරලා කතා කරන දෙබස් කොටස් හොයාගත්තා! 🎬', 'processing', { step: 2, percent: lastProgressPct });
+                } else if (s.includes('Language profile ready')) {
+                    lastStepNum = 2; lastProgressPct = Math.max(lastProgressPct, 38);
+                    sendProgress(clientId, 'වීඩියෝවේ භාෂාව හරියටම හඳුනාගත්තා! දැන් වචන අල්ලගමු... ⚡', 'processing', { step: 2, percent: lastProgressPct });
+                } else if (s.includes('Stage 1 Speech listening')) {
+                    lastStepNum = 3; lastProgressPct = Math.max(lastProgressPct, 42);
+                    sendProgress(clientId, 'Audio එක හොඳට අහලා වචන හඳුනාගන්න ගමන් ඉන්නේ... Freeze වෙලා නෑ! 🎙️', 'processing', { step: 3, percent: lastProgressPct });
+                } else if (/Stage 1 Speech (\d+)\/(\d+)/.test(s)) {
+                    const m = s.match(/Stage 1 Speech (\d+)\/(\d+)/);
+                    const done = parseInt(m[1], 10), tot = Math.max(1, parseInt(m[2], 10));
+                    lastStepNum = 3;
+                    lastProgressPct = Math.max(lastProgressPct, Math.min(72, Math.round(42 + (done / tot) * 30)));
+                    sendProgress(clientId, `දෙබස් අහලා වචන ලියන ගමන් (${done}/${tot}) · Chill එකේ ඉන්න! 😎`, 'processing', { step: 3, percent: lastProgressPct, part: Math.min(4, Math.ceil((done / tot) * 3)), totalParts: 4 });
+                } else if (s.includes('Resolving bilingual')) {
+                    lastStepNum = 3; lastProgressPct = Math.max(lastProgressPct, 74);
+                    sendProgress(clientId, 'සිංහල සහ English වචන මිශ්‍ර තැන් හරියටම ගලපන ගමන්... 🌐', 'processing', { step: 3, percent: lastProgressPct });
+                } else if (s.includes('Stage 2 Preparing') || /Stage 2 Sinhala correction (\d+)\/(\d+)/.test(s)) {
+                    const m2 = s.match(/Stage 2 Sinhala correction (\d+)\/(\d+)/);
+                    lastStepNum = 3;
+                    if (m2) {
+                        const d2 = parseInt(m2[1], 10), t2 = Math.max(1, parseInt(m2[2], 10));
+                        lastProgressPct = Math.max(lastProgressPct, Math.min(89, Math.round(74 + (d2 / t2) * 15)));
+                        sendProgress(clientId, `KaveezCloud මගින් සිංහල වචන සහ පිල්ලම් හදන ගමන් (${d2}/${t2})... ✍️`, 'processing', { step: 3, percent: lastProgressPct, part: 3, totalParts: 4 });
+                    } else {
+                        lastProgressPct = Math.max(lastProgressPct, 75);
+                        sendProgress(clientId, 'වැරදි Sinhala අකුරු නිවැරදි කරලා ලස්සනට ගලපන ගමන්... ✨', 'processing', { step: 3, percent: lastProgressPct, part: 3, totalParts: 4 });
                     }
+                } else if (s.includes('Sync ready')) {
+                    lastStepNum = 4; lastProgressPct = 93;
+                    sendProgress(clientId, 'KaveezCloud Smart Sync වලින් ඔක්කොම ready! 🔥', 'processing', { step: 4, percent: 93, part: 4, totalParts: 4 });
                 }
             }
         });
 
         pythonProcess.on('close', (code) => {
+            if (heartbeat) clearInterval(heartbeat);
             try {
                 let jsonStr = dataStr.trim();
                 let result = null;
@@ -5854,12 +5894,16 @@ const server = http.createServer(async (req, res) => {
             
             let srtContent = null;
             let alignedWordsList = [];
+            let bonusEnSrt = '';
+            let bonusSiSrt = '';
             try {
                 const mmsRes = await runMmsSubtitleEngine(file.path, targetLanguage, wordsLimit, clientId);
                 srtContent = mmsRes.srt;
+                bonusEnSrt = mmsRes.en_srt || '';
+                bonusSiSrt = mmsRes.si_srt || '';
                 alignedWordsList = Array.isArray(mmsRes.words) ? mmsRes.words : [];
             } catch (engineErr) {
-                console.error('[CapZone Meta MMS Engine] Subtitle Generation Error:', engineErr.message);
+                console.error('[CapZone Speech Engine] Subtitle Generation Error:', engineErr.message);
                 throw engineErr;
             }
 
@@ -5874,13 +5918,18 @@ const server = http.createServer(async (req, res) => {
                     srtContent = repaired.srt;
                 }
             }
+            if (bonusEnSrt && bonusEnSrt.includes('-->')) {
+                const repEn = cleanAndRepairSrt(bonusEnSrt, wordsLimit, 'English', durationSecs);
+                if (repEn && repEn.valid && repEn.srt) bonusEnSrt = repEn.srt;
+            }
 
-            const unicodeSrt = srtContent;
-            let legacySrt = '';
             const isTargetSinhalaLang = (targetLanguage === 'Sinhala' || targetLanguage === 'si');
-            if (isTargetSinhalaLang && unicodeSrt) {
+            const unicodeSrt = isTargetSinhalaLang ? srtContent : (bonusSiSrt || srtContent);
+            let legacySrt = '';
+            if ((isTargetSinhalaLang || bonusSiSrt) && unicodeSrt) {
                 legacySrt = unicodeToFmAbhaya(unicodeSrt);
             }
+            const englishSrt = bonusEnSrt || (isTargetSinhalaLang ? '' : srtContent);
 
             if (useLegacy && isTargetSinhalaLang && legacySrt) {
                 srtContent = legacySrt;
@@ -5913,6 +5962,7 @@ const server = http.createServer(async (req, res) => {
                 srt: srtContent, 
                 srtUnicode: unicodeSrt || srtContent,
                 srtLegacy: legacySrt || srtContent,
+                srtEnglish: englishSrt || '',
                 words: (alignedWordsList && alignedWordsList.length > 0) ? alignedWordsList : [],
                 blocks: blockCount, 
                 valid: true, 

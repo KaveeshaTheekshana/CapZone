@@ -1,17 +1,29 @@
 #!/usr/bin/env python3
 """
-CapZone - Local Sinhala ONNX, Bilingual English & Meta NLLB-200 Pre-Downloader
-Pre-caches all 100% free local models & Sinhala/English dictionaries to disk (Zero paid APIs).
+KaveezCloud / CapZone - Offline Speech & Sinhala Orthography Asset Pre-Downloader
+Caches all free local models & Sinhala/English word-frequency dictionaries cleanly in low RAM.
 """
 
+import ctypes
+import gc
 import os
 import urllib.request
 
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+
+def cleanup():
+    gc.collect()
+    if os.name != "nt":
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except Exception:
+            pass
+
+
 print("==========================================================")
-print("Caching CapZone 100% Free Fast Bilingual + NLLB Models...")
+print("Caching KaveezCloud / CapZone Offline Speech & Lexicon Assets...")
 print("==========================================================")
 
 from faster_whisper import WhisperModel
@@ -23,8 +35,9 @@ from mms_engine import (
     NLLB_CT2_REPO,
     NLLB_TOK_REPO,
     SI_DICT_PATH,
+    WHISPER_BASE_REPO,
     WHISPER_EN_REPO,
-    WHISPER_TINY_MULTI_REPO,
+    WHISPER_SMALL_REPO,
     load_w2v_sinhala_onnx,
 )
 
@@ -41,18 +54,21 @@ if not os.path.exists(EN_DICT_PATH):
         EN_DICT_PATH,
     )
 
-print("[2/4] Ensuring Fast Sinhala Wav2Vec2 ONNX INT8 Model...")
+print("[2/4] Ensuring Sinhala Speech ONNX INT8 Asset...")
 sess, proc = load_w2v_sinhala_onnx()
 del sess, proc
+cleanup()
 
-print("[3/4] Caching English Bilingual Resolver (base.en & tiny INT8)...")
-WhisperModel(WHISPER_EN_REPO, device="cpu", compute_type="int8")
-WhisperModel(WHISPER_TINY_MULTI_REPO, device="cpu", compute_type="int8")
+print("[3/4] Caching Fast Multilingual & Bilingual Speech Models (base.en, base, small)...")
+for repo in (WHISPER_EN_REPO, WHISPER_BASE_REPO, WHISPER_SMALL_REPO):
+    m = WhisperModel(repo, device="cpu", compute_type="int8")
+    del m
+    cleanup()
 
-print("[4/4] Caching Meta NLLB-200 CT2 INT8 Offline Translator...")
+print("[4/4] Caching Sinhala Correction & Translation Assets...")
 snapshot_download(NLLB_CT2_REPO)
 transformers.AutoTokenizer.from_pretrained(NLLB_TOK_REPO)
 
 print("==========================================================")
-print("All Fast Sinhala ONNX, Bilingual & NLLB-200 assets ready!")
+print("All CapZone Studio Speech & Sinhala Assets Ready!")
 print("==========================================================")
