@@ -20,10 +20,13 @@ from difflib import SequenceMatcher
 import gc
 import json
 import os
+import queue
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import warnings
 
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
@@ -827,10 +830,8 @@ def refine_sinhala_window_words(raw_words, si_freq, phon_idx):
     return refined
 
 
-def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si_freq, phon_idx):
+def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si_freq, phon_idx, en_hints_out=None):
     """Keep spoken English inside Sinhala speech verbatim without translating it to fake Sinhala."""
-    from faster_whisper import WhisperModel
-
     need_en = False
     win_modes = []
     for win_words in win_word_lists:
@@ -922,6 +923,10 @@ def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si
                 else:
                     rep, _ = repair_sinhala_word(item["word"], si_freq, phon_idx, strict_match=True)
                     new_list.append({"word": apply_sinhala_loanword_english(rep), "start": item["start"], "end": item["end"], "in_si": True})
+            if en_hints_out is not None and full_en_words:
+                hints = [x["word"] for x in full_en_words if x["prob"] >= 0.42 and x["rank"] <= 35000]
+                if hints:
+                    en_hints_out[w_idx] = " ".join(hints)
             win_word_lists[w_idx] = new_list
     finally:
         del wm_en
@@ -1157,6 +1162,369 @@ def run_nllb_subprocess(lines, src_nllb, tgt_nllb, preserve_english_terms=True):
                 pass
 
 
+AGY_DEFAULT_MODEL = os.environ.get("CAPZONE_AGY_MODEL", "gemini-3.8-flash-low").strip() or "gemini-3.8-flash-low"
+AGY_BATCH_SCHEMA = json.dumps({
+    "type": "object",
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"id": {"type": "integer"}, "out": {"type": "string"}},
+                "required": ["id", "out"],
+            },
+        }
+    },
+    "required": ["items"],
+})
+
+
+def find_agy_executable():
+    candidates = []
+    env_bin = os.environ.get("CAPZONE_AGY_BIN", "").strip()
+    if env_bin:
+        candidates.append(env_bin)
+    which_bin = shutil.which("agy")
+    if which_bin:
+        candidates.append(which_bin)
+    home = os.path.expanduser("~")
+    if os.name == "nt":
+        local_app = os.environ.get("LOCALAPPDATA", os.path.join(home, "AppData", "Local"))
+        candidates.extend([
+            os.path.join(local_app, "agy", "bin", "agy.exe"),
+            os.path.join(home, ".gemini", "bin", "agy.exe"),
+        ])
+    else:
+        candidates.extend([
+            os.path.join(home, ".local", "bin", "agy"),
+            "/usr/local/bin/agy",
+            "/root/.local/bin/agy",
+        ])
+    for path_cand in candidates:
+        if path_cand and os.path.isfile(path_cand):
+            return path_cand
+    return None
+
+
+def _agy_subprocess_env():
+    env = dict(os.environ)
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    if os.name != "nt":
+        env.setdefault("HOME", os.path.expanduser("~") or "/root")
+        uid = os.getuid() if hasattr(os, "getuid") else 0
+        runtime_dir = env.get("XDG_RUNTIME_DIR") or f"/run/user/{uid}"
+        bus_sock = os.path.join(runtime_dir, "bus")
+        if os.path.exists(bus_sock):
+            env.setdefault("XDG_RUNTIME_DIR", runtime_dir)
+            env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={bus_sock}")
+    return env
+
+
+def _clean_agy_text_line(raw_txt, src_hint=""):
+    s = str(raw_txt or "").strip()
+    s = re.sub(r"```[a-zA-Z]*|```", "", s).strip()
+    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        s = s[1:-1].strip()
+    if not re.match(r"^\s*\d+\b", str(src_hint or "")):
+        s = re.sub(r"^\s*\d+\s*[\.\):\-]\s+", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def run_agy_batch_structured(items, prompt_builder_fn, batch_size=45, timeout_per_batch=90.0):
+    """
+    Run one persistent Antigravity CLI (`stream-json`) worker across batches so startup happens
+    once and every subsequent dialogue batch executes quickly with exact integer ID alignment.
+    """
+    results = {}
+    if not items:
+        return results
+    agy_bin = find_agy_executable()
+    if not agy_bin:
+        log_step("[WARN] Antigravity CLI binary not found; using offline Stage 2 fallback.")
+        return results
+
+    tmp_cwd = tempfile.mkdtemp(prefix="cz_agy_")
+    cmd = [
+        agy_bin,
+        "--input-format", "stream-json",
+        "--output-format", "stream-json",
+        "--model", AGY_DEFAULT_MODEL,
+        "--effort", "low",
+        "--disable-slash-commands",
+        "--json-schema", AGY_BATCH_SCHEMA,
+    ]
+    popen_kw = {
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "cwd": tmp_cwd,
+        "env": _agy_subprocess_env(),
+    }
+    if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        popen_kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+    proc = None
+    try:
+        proc = subprocess.Popen(cmd, **popen_kw)
+        ev_q = queue.Queue()
+        err_tail = []
+
+        def _read_stdout():
+            try:
+                for raw in proc.stdout:
+                    ev_q.put(raw)
+            except Exception:
+                pass
+            finally:
+                ev_q.put(None)
+
+        def _drain_stderr():
+            try:
+                for raw in proc.stderr:
+                    txt = raw.strip()
+                    if txt:
+                        err_tail.append(txt)
+                        if len(err_tail) > 12:
+                            err_tail.pop(0)
+            except Exception:
+                pass
+
+        threading.Thread(target=_read_stdout, daemon=True).start()
+        threading.Thread(target=_drain_stderr, daemon=True).start()
+
+        total_n = len(items)
+        log_step("[STEP] Stage 2 Preparing Sinhala wording & timing alignment...")
+        for start_i in range(0, total_n, batch_size):
+            batch = items[start_i:start_i + batch_size]
+            turn = {"event": "user", "message": {"content": prompt_builder_fn(batch)}}
+            try:
+                proc.stdin.write(json.dumps(turn, ensure_ascii=False) + "\n")
+                proc.stdin.flush()
+            except Exception as exc:
+                log_step(f"[WARN] Antigravity CLI stdin write ended ({exc}).")
+                break
+
+            turn_done = False
+            turn_failed = False
+            import time as _t
+            t_end = _t.monotonic() + timeout_per_batch
+            while True:
+                rem = max(0.5, t_end - _t.monotonic())
+                try:
+                    raw_ev = ev_q.get(timeout=rem)
+                except queue.Empty:
+                    log_step("[WARN] Antigravity CLI batch timed out; falling back for remaining lines.")
+                    turn_failed = True
+                    break
+                if raw_ev is None:
+                    err_hint = " | ".join(err_tail[-3:])
+                    log_step(f"[WARN] Antigravity CLI exited early ({err_hint or 'EOF'}).")
+                    turn_failed = True
+                    break
+                line_s = raw_ev.strip()
+                if not line_s or not line_s.startswith("{"):
+                    continue
+                try:
+                    ev = json.loads(line_s)
+                except Exception:
+                    continue
+                if ev.get("event") == "result":
+                    res_obj = ev.get("result") or {}
+                    status = str(res_obj.get("status") or "").upper()
+                    if status != "SUCCESS":
+                        err_msg = res_obj.get("error") or " | ".join(err_tail[-2:]) or status
+                        log_step(f"[WARN] Antigravity CLI unavailable ({err_msg}).")
+                        turn_failed = True
+                        break
+                    so = res_obj.get("structured_output")
+                    parsed_items = so.get("items") if isinstance(so, dict) else None
+                    if not isinstance(parsed_items, list):
+                        resp_txt = str(res_obj.get("response") or "")
+                        m_json = re.search(r"\{[\s\S]*\}", resp_txt)
+                        if m_json:
+                            try:
+                                parsed_items = json.loads(m_json.group(0)).get("items")
+                            except Exception:
+                                parsed_items = None
+                    if isinstance(parsed_items, list):
+                        for entry in parsed_items:
+                            if isinstance(entry, dict) and "id" in entry and "out" in entry:
+                                try:
+                                    results[int(entry["id"])] = str(entry["out"])
+                                except Exception:
+                                    pass
+                    turn_done = True
+                    break
+
+            if turn_failed:
+                break
+            if turn_done:
+                done_cnt = min(total_n, start_i + len(batch))
+                log_step(f"[STEP] Stage 2 Sinhala correction {done_cnt}/{total_n}...")
+    except Exception as exc:
+        log_step(f"[WARN] Antigravity CLI runner error ({exc}); using fallback.")
+    finally:
+        if proc is not None:
+            try:
+                if proc.stdin:
+                    proc.stdin.close()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=3)
+            except Exception:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        shutil.rmtree(tmp_cwd, ignore_errors=True)
+    return results
+
+
+def translate_lines_hybrid(lines, src_nllb, tgt_nllb, preserve_english_terms=True, si_freq=None):
+    """
+    Translate spoken subtitle lines via Antigravity CLI first (contextual, idiomatic Sinhala +
+    accurate loanword preservation), falling back cleanly to offline NLLB for any missing items.
+    """
+    if not lines or src_nllb == tgt_nllb:
+        return lines
+
+    tgt_is_si = (tgt_nllb == "sin_Sinh")
+    tgt_name = "Sinhala" if tgt_is_si else ("Tamil" if tgt_nllb == "tam_Taml" else "English")
+    items = [{"id": idx, "src": ln} for idx, ln in enumerate(lines)]
+
+    def _build_tr_prompt(batch):
+        if tgt_is_si:
+            inst = (
+                "Translate each movie/video subtitle item `src` into natural, accurate spoken colloquial Sinhala (`out`) "
+                "matching schema {\"items\":[{\"id\":int,\"out\":str}]}.\n"
+                "Rules:\n"
+                "1. Return one entry per `id` in exact order with accurate Sri Lankan spoken Sinhala wording and spelling.\n"
+                "2. Keep common modern English nouns/brands/tech words (e.g. school, office, police, phone, file, files, video, update, computer, new sigma) verbatim in English script when natural inside Sinhala speech.\n"
+                "3. Be faithful to the dialogue length and meaning; NEVER invent extra words, sentences, or commentary."
+            )
+        else:
+            inst = (
+                f"Translate each subtitle item `src` accurately into natural, concise {tgt_name} (`out`) "
+                "matching schema {\"items\":[{\"id\":int,\"out\":str}]}. Return one entry per `id`; do NOT add extra dialogue."
+            )
+        return inst + "\nInput JSON:\n" + json.dumps(batch, ensure_ascii=False)
+
+    agy_map = run_agy_batch_structured(items, _build_tr_prompt, batch_size=45)
+    out = [None] * len(lines)
+    missing_indices = []
+    for idx, src_ln in enumerate(lines):
+        if idx in agy_map:
+            cleaned = _clean_agy_text_line(agy_map[idx], src_hint=src_ln)
+            if tgt_is_si:
+                if preserve_english_terms:
+                    cleaned = apply_sinhala_loanword_english(cleaned)
+                cleaned = postprocess_sinhala_orthography(cleaned, en_source=src_ln, si_freq=si_freq)
+            if cleaned:
+                out[idx] = cleaned
+                continue
+        missing_indices.append(idx)
+
+    if missing_indices:
+        fb_lines = [lines[i] for i in missing_indices]
+        fb_out = run_nllb_subprocess(fb_lines, src_nllb, tgt_nllb, preserve_english_terms=preserve_english_terms)
+        for idx, fb_txt in zip(missing_indices, fb_out):
+            if tgt_is_si:
+                fb_txt = postprocess_sinhala_orthography(fb_txt, en_source=lines[idx], si_freq=si_freq)
+            out[idx] = fb_txt.strip() or lines[idx]
+
+    return [x if x else lines[i] for i, x in enumerate(out)]
+
+
+def remap_tokens_to_word_timings(orig_items, corrected_text, is_si_target=True):
+    """Map corrected words back onto Stage 1 MMS/Wav2Vec2 speech timestamps accurately."""
+    if not orig_items or not corrected_text:
+        return []
+    win_start = float(orig_items[0]["start"])
+    win_end = max(win_start + 0.14, float(orig_items[-1]["end"]))
+    raw_toks = [t for t in str(corrected_text).split() if t.strip()]
+    if not raw_toks:
+        return []
+
+    aligned = []
+    if len(raw_toks) == len(orig_items):
+        for orig, tok in zip(orig_items, raw_toks):
+            lang_t = "English" if (re.fullmatch(r"[A-Za-z0-9'\-.,?!]+", tok) or not is_si_target) else "Sinhala"
+            clean_t = sanitize_caption_text(tok, lang_t)
+            if clean_t:
+                for sub_t in clean_t.split():
+                    aligned.append({"word": sub_t, "start": orig["start"], "end": orig["end"]})
+        if aligned:
+            return aligned
+
+    clean_toks = []
+    for tok in raw_toks:
+        lang_t = "English" if (re.fullmatch(r"[A-Za-z0-9'\-.,?!]+", tok) or not is_si_target) else "Sinhala"
+        ct = sanitize_caption_text(tok, lang_t)
+        if ct:
+            clean_toks.extend(ct.split())
+    if not clean_toks:
+        return []
+    step = (win_end - win_start) / len(clean_toks)
+    for k, tok in enumerate(clean_toks):
+        ws = round(win_start + k * step, 3)
+        we = round(max(ws + 0.08, win_start + (k + 0.92) * step), 3)
+        aligned.append({"word": tok, "start": ws, "end": we})
+    return aligned
+
+
+def refine_sinhala_asr_windows_hybrid(win_word_lists, en_hints, si_freq):
+    """
+    Keep exact MMS/Wav2Vec2 timestamps per window while fixing Sinhala word orthography and
+    code-switched English loanwords via Antigravity CLI.
+    """
+    payload_items = []
+    for w_idx, wl in enumerate(win_word_lists):
+        if not wl:
+            continue
+        draft = " ".join(x["word"] for x in wl if x.get("word")).strip()
+        if not draft:
+            continue
+        item = {"id": w_idx, "draft": draft}
+        hint = (en_hints or {}).get(w_idx, "").strip()
+        if hint:
+            item["en_hint"] = hint
+        payload_items.append(item)
+
+    if not payload_items:
+        return {}
+
+    def _build_asr_prompt(batch):
+        inst = (
+            "Refine each Sinhala/Singlish speech-to-text window (`draft`, plus optional English audio hint `en_hint`) "
+            "into clean accurate Sinhala subtitles matching schema {\"items\":[{\"id\":int,\"out\":str}]}.\n"
+            "Rules:\n"
+            "1. Fix Sinhala spelling, pillam, vowel length, and phonetic misrecognitions ONLY where clearly broken in `draft`.\n"
+            "2. If genuine spoken English words appear in `draft` or `en_hint` (such as school, new sigma, update, computer, software, download, phone), keep those English words in English script inside the Sinhala phrase.\n"
+            "3. Preserve the exact same spoken meaning and word count range; NEVER invent new sentences or unrelated words not supported by `draft`/`en_hint`."
+        )
+        return inst + "\nInput JSON:\n" + json.dumps(batch, ensure_ascii=False)
+
+    agy_map = run_agy_batch_structured(payload_items, _build_asr_prompt, batch_size=45)
+    refined_text_by_win = {}
+    for item in payload_items:
+        w_idx = item["id"]
+        if w_idx in agy_map:
+            cleaned = _clean_agy_text_line(agy_map[w_idx], src_hint=item["draft"])
+            cleaned = apply_sinhala_loanword_english(cleaned)
+            cleaned = postprocess_sinhala_orthography(cleaned, en_source=item["draft"], si_freq=si_freq)
+            if cleaned:
+                refined_text_by_win[w_idx] = cleaned
+    return refined_text_by_win
+
+
 def words_from_segments(segments, language="Sinhala"):
     words = []
     for seg in segments:
@@ -1310,9 +1678,9 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
                 log_step(f"[STEP] Sync ready: {len(en_words)} English words synchronized.")
                 return {"srt": en_srt, "en_srt": en_srt, "si_srt": "", "words": en_words, "detected_language": src_lang}
 
-            # Stage 2: Sinhala Correction & Translation in isolated child process
+            # Stage 2: Antigravity CLI accurate Sinhala wording mapped onto exact Stage 1 timestamps
             src_lines = [seg["text"] for seg in en_segments]
-            tr_lines = run_nllb_subprocess(src_lines, "eng_Latn", "sin_Sinh", preserve_english_terms=True)
+            tr_lines = translate_lines_hybrid(src_lines, "eng_Latn", "sin_Sinh", preserve_english_terms=True, si_freq=si_freq)
             si_segments = []
             for seg, si_txt in zip(en_segments, tr_lines):
                 clean_si = sanitize_caption_text(apply_sinhala_loanword_english(si_txt), "Sinhala")
@@ -1345,19 +1713,27 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
             del sess, proc
             release_memory()
 
-        win_word_lists, _ = resolve_code_switched_english(tmp_wav, win_word_lists, windows, en_freq, si_freq, phon_idx)
+        en_hints = {}
+        win_word_lists, _ = resolve_code_switched_english(tmp_wav, win_word_lists, windows, en_freq, si_freq, phon_idx, en_hints_out=en_hints)
+        refined_win_texts = refine_sinhala_asr_windows_hybrid(win_word_lists, en_hints, si_freq)
 
         si_aligned_words = []
         si_lines_for_en = []
         si_spans_for_en = []
-        for wl, (ws, we) in zip(win_word_lists, windows):
+        for w_idx, (wl, (ws, we)) in enumerate(zip(win_word_lists, windows)):
             win_toks = []
-            for item in wl:
-                txt = sanitize_caption_text(apply_sinhala_loanword_english(item["word"]), "Sinhala") if not item.get("is_en") else sanitize_caption_text(item["word"], "English")
-                if txt:
-                    for sub_tok in txt.split():
-                        si_aligned_words.append({"word": sub_tok, "start": item["start"], "end": item["end"]})
-                        win_toks.append(sub_tok)
+            if w_idx in refined_win_texts and wl:
+                mapped_items = remap_tokens_to_word_timings(wl, refined_win_texts[w_idx], is_si_target=True)
+                for m_it in mapped_items:
+                    si_aligned_words.append(m_it)
+                    win_toks.append(m_it["word"])
+            if not win_toks:
+                for item in wl:
+                    txt = sanitize_caption_text(apply_sinhala_loanword_english(item["word"]), "Sinhala") if not item.get("is_en") else sanitize_caption_text(item["word"], "English")
+                    if txt:
+                        for sub_tok in txt.split():
+                            si_aligned_words.append({"word": sub_tok, "start": item["start"], "end": item["end"]})
+                            win_toks.append(sub_tok)
             if win_toks:
                 si_lines_for_en.append(" ".join(win_toks))
                 si_spans_for_en.append((ws, we))
@@ -1369,7 +1745,7 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
             return {"srt": si_srt, "en_srt": "", "si_srt": si_srt, "words": si_aligned_words, "detected_language": "si"}
 
         # If target is English on Sinhala spoken dialogue
-        en_lines = run_nllb_subprocess(si_lines_for_en, "sin_Sinh", "eng_Latn", preserve_english_terms=False)
+        en_lines = translate_lines_hybrid(si_lines_for_en, "sin_Sinh", "eng_Latn", preserve_english_terms=False, si_freq=si_freq)
         en_segments = [{"start": ws, "end": we, "text": ln} for (ws, we), ln in zip(si_spans_for_en, en_lines) if ln]
         en_words = words_from_segments(en_segments, "English")
         en_srt = build_srt_from_words(en_words, words_limit=words_limit)
@@ -1412,7 +1788,8 @@ def translate_srt_file(input_srt_path, target_language="Sinhala"):
     src_nllb = detect_text_nllb_lang([b["text"] for b in parsed])
     tgt_nllb = map_lang_to_nllb(target_language)
     is_si_target = (tgt_nllb == "sin_Sinh")
-    out_texts = nllb_translate_lines([b["text"] for b in parsed], src_nllb, tgt_nllb, preserve_english_terms=is_si_target)
+    si_freq = load_lexicons()[0] if is_si_target else None
+    out_texts = translate_lines_hybrid([b["text"] for b in parsed], src_nllb, tgt_nllb, preserve_english_terms=is_si_target, si_freq=si_freq)
 
     out_blocks = []
     clean_lang = "Sinhala" if tgt_nllb == "sin_Sinh" else ("Tamil" if tgt_nllb == "tam_Taml" else "English")
