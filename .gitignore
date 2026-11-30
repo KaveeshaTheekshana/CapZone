@@ -1,0 +1,15 @@
+.env
+*.env
+__pycache__/
+*.pyc
+uploads/
+scratch/
+models/
+dicts/
+*.mp4
+*.mkv
+*.avi
+*.mp3
+*.wav
+node_modules/
+cookies.txt
