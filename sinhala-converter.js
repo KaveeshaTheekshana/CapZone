@@ -854,9 +854,8 @@ function convertUnicodeToLegacy(input, options = {}) {
     return convertLine(input, transliterate);
 }
 
-function convertLegacyToUnicode(text) {
-    if (!text || typeof text !== 'string') return '';
-    let str = text;
+function _convertLegacyChunkToUnicode(str) {
+    if (!str) return '';
 
     // 1. Multi-character special glyphs, ligatures & FM extended ASCII
     const specialMap = [
@@ -871,22 +870,27 @@ function convertLegacyToUnicode(text) {
         ['føda', 'ද්‍රෝ'], ['fød', 'ද්‍රො'], ['føa', 'ද්‍රේ'], ['fø', 'ද්‍රෙ'],
         ['fia%', 'ස්‍රේ'], ['fi%', 'ස්‍රෙ'],
         ['fÜ%', 'ට්‍රේ'], ['fg%', 'ට්‍රෙ'],
+        ['fï', 'මේ'], ['fÜ', 'ටේ'], ['fõ', 'වේ'], ['f¾', 'රේ'],
+        ['f–', 'ජේ'], ['fÊ', 'ජේ'], ['fè', 'ධේ'], ['Ð,', 'ඪී'],
         ['Ëda', 'ක්‍ෂෝ'], ['Ëd', 'ක්‍ෂො'], ['Ëa', 'ක්‍ෂේ'], ['Ë', 'ක්‍ෂ'],
         ['Ìda', 'ක්‍ෂෝ'], ['Ìd', 'ක්‍ෂො'], ['Ìa', 'ක්‍ෂේ'], ['Ì', 'ක්‍ෂ'],
-        ['{', 'ඥ'], ['}', 'ඤ'], ['©', 'ර්‍ය'],
+        ['ft', 'ඓ'], ['´', 'ඕ'], ['#', 'ඃ'],
+        ['{', 'ඥ'], ['}', 'ඤ'], ['©', 'ර්‍ය'], ['CO', 'ඣ'],
         ['Æ', 'ලු'], ['¨', 'ලූ'], ['¢', 'ඳි'], ['£', 'ඳී'], ['÷', 'ඳු'], ['ª', 'ඳූ'],
         ['ï', 'ම්'], ['ÿ', 'දු'], ['È', 'දි'], ['§', 'දී'], ['¥', 'දූ'],
         ['í', 'බ්'], ['ì', 'බි'], ['î', 'බී'], ['ñ', 'මි'], ['ó', 'මී'],
         ['ò', 'ඹ්'], ['ô', 'ඹි'], ['ö', 'ඹී'], ['ù', 'වී'], ['ú', 'වි'], ['õ', 'ව්'],
         ['Ü', 'ට්'], ['á', 'ටි'], ['à', 'ටී'], ['â', 'ඩ්'], ['ä', 'ඩි'], ['ã', 'ඩී'],
         ['å', 'ඬ්'], ['ç', 'ඬි'], ['é', 'ඬී'], ['É', 'ච්'], ['Ñ', 'චි'], ['Ö', 'චී'],
-        ['–', 'ජ්'], ['ð', 'ජි'], ['Ô', 'ජී'], ['è', 'ධ්'], ['ê', 'ධි'], ['ë', 'ධී'],
+        ['–', 'ජ්'], ['Ê', 'ජ්'], ['ð', 'ජි'], ['Ô', 'ජී'], ['„', 'ජී'], ['”', 'ණී'],
+        ['è', 'ධ්'], ['ê', 'ධි'], ['ë', 'ධී'], ['À', 'ඨි'], ['Á', 'ඨී'], ['Î', 'ඪී'],
+        ['Ò', 'ථී'], ['Ó', 'ථී'], ['Ú', 'ඵී'], ['Ý', 'ඵි'], ['‰', 'ඡි'], ['™', 'ඤු'],
         ['Ä', 'ඛ්'], ['Å', 'ඛි'], ['Ç', 'ඛී'], ['¾', 'ර්'], ['ß', 'රි'], ['Í', 'රී'],
-        ['Ù', 'ඞ්'], ['þ', 'ඡ්'], ['ý', 'ඡි'], ['Â', 'ඡී'], ['re', 'රු'], ['rE', 'රූ'],
+        ['Ù', 'ඞ්'], ['û', 'ඞ්'], ['ü', 'ඞී'], ['þ', 'ඡ්'], ['ý', 'ඡි'], ['Â', 'ඡී'],
+        ['re', 'රු'], ['rE', 'රූ'],
         ['wd', 'ආ'], ['we', 'ඇ'], ['wE', 'ඈ'], ['w', 'අ'],
         ['b', 'ඉ'], ['B', 'ඊ'], ['W!', 'ඌ'], ['W', 'උ'],
-        ['ta', 'ඒ'], ['t', 'එ'], ['Ta', 'ඕ'], ['T', 'ඔ'],
-        ['T!', 'ඖ'], ['T!a', 'ඖ']
+        ['ta', 'ඒ'], ['t', 'එ'], ['Ta', 'ඕ'], ['T!a', 'ඖ'], ['T!', 'ඖ'], ['T', 'ඔ']
     ];
 
     specialMap.forEach(([k, v]) => {
@@ -902,12 +906,18 @@ function convertLegacyToUnicode(text) {
         'n': 'බ', 'N': 'භ', 'u': 'ම', 'h': 'ය',
         'r': 'ර', ',': 'ල', '<': 'ළ', 'j': 'ව',
         'i': 'ස', 'Y': 'ශ', 'I': 'ෂ', 'y': 'හ',
-        '*': 'ෆ', 'Õ': 'ඟ', '~': 'ඬ', '|': 'ඳ'
+        '*': 'ෆ', 'Õ': 'ඟ', '~': 'ඬ', '|': 'ඳ',
+        '[': 'ඤ', 'U': 'ඹ', 'R': 'ඍ'
     };
 
-    // ff[C] -> Cෛ, f[C]da -> Cෝ, f[C]d -> Cො, f[C]a -> Cේ, f[C] -> Cෙ
+    // Pre-consonant kombuwa modifiers (check rakaransha `%` forms first)
     Object.keys(consKeys).forEach(ck => {
         const sc = consKeys[ck];
+        str = str.split('ff' + ck + '%').join(sc + '්‍රෛ');
+        str = str.split('f' + ck + '%da').join(sc + '්‍රෝ');
+        str = str.split('f' + ck + '%d').join(sc + '්‍රො');
+        str = str.split('f' + ck + '%a').join(sc + '්‍රේ');
+        str = str.split('f' + ck + '%').join(sc + '්‍රෙ');
         str = str.split('ff' + ck).join(sc + 'ෛ');
         str = str.split('f' + ck + 'da').join(sc + 'ෝ');
         str = str.split('f' + ck + 'd').join(sc + 'ො');
@@ -915,9 +925,21 @@ function convertLegacyToUnicode(text) {
         str = str.split('f' + ck).join(sc + 'ෙ');
     });
 
-    // [C]d -> Cා, [C]e -> Cැ, [C]E -> Cෑ, [C]s -> Cි, [C]S -> Cී, [C]q -> Cු, [C]Q -> Cූ, [C]a -> C්
+    // Post-consonant vowel/halant modifiers (rakaransha `%` + vowel forms first, plus `=` / `+` for u / uu)
     Object.keys(consKeys).forEach(ck => {
         const sc = consKeys[ck];
+        str = str.split(ck + '%da').join(sc + '්‍රා්');
+        str = str.split(ck + '%d').join(sc + '්‍රා');
+        str = str.split(ck + '%e').join(sc + '්‍රැ');
+        str = str.split(ck + '%E').join(sc + '්‍රෑ');
+        str = str.split(ck + '%s').join(sc + '්‍රි');
+        str = str.split(ck + '%S').join(sc + '්‍රී');
+        str = str.split(ck + '%q').join(sc + '්‍රු');
+        str = str.split(ck + '%Q').join(sc + '්‍රූ');
+        str = str.split(ck + '%=').join(sc + '්‍රු');
+        str = str.split(ck + '%+').join(sc + '්‍රූ');
+        str = str.split(ck + '%a').join(sc + '්‍ර්');
+        str = str.split(ck + '%').join(sc + '්‍ර');
         str = str.split(ck + 'da').join(sc + 'ා්');
         str = str.split(ck + 'd').join(sc + 'ා');
         str = str.split(ck + 'e').join(sc + 'ැ');
@@ -926,8 +948,9 @@ function convertLegacyToUnicode(text) {
         str = str.split(ck + 'S').join(sc + 'ී');
         str = str.split(ck + 'q').join(sc + 'ු');
         str = str.split(ck + 'Q').join(sc + 'ූ');
+        str = str.split(ck + '=').join(sc + 'ු');
+        str = str.split(ck + '+').join(sc + 'ූ');
         str = str.split(ck + 'a').join(sc + '්');
-        str = str.split(ck + '%').join(sc + '්‍ර');
         str = str.split(ck + 'H').join(sc + '්‍ය');
         str = str.split(ck).join(sc);
     });
@@ -938,6 +961,39 @@ function convertLegacyToUnicode(text) {
     str = str.split('`').join('!');
 
     return str;
+}
+
+function _convertLegacyLinePreservingEnglish(line) {
+    if (!line || !line.trim()) return line;
+    const parts = line.split(/(\s+)/);
+    return parts.map(tok => {
+        if (!tok || /^\s+$/.test(tok)) return tok;
+        // Preserve pure English words (3+ ASCII letters) when FM conversion leaves Latin letters or invalid leading diacritics
+        const m = tok.match(/^([A-Za-z]{3,})([.,?!']*)$/);
+        if (m) {
+            const conv = _convertLegacyChunkToUnicode(m[1]);
+            if (/[A-Za-z]/.test(conv) || /^[\u0DCA-\u0DDF\u200D]/.test(conv)) {
+                return tok;
+            }
+        }
+        return _convertLegacyChunkToUnicode(tok);
+    }).join('');
+}
+
+function convertLegacyToUnicode(text) {
+    if (!text || typeof text !== 'string') return '';
+    if (text.includes('-->')) {
+        const lines = text.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line || /^\d+$/.test(line) || line.includes('-->')) {
+                continue;
+            }
+            lines[i] = _convertLegacyLinePreservingEnglish(line);
+        }
+        return lines.join('\n');
+    }
+    return _convertLegacyLinePreservingEnglish(text);
 }
 
 if (typeof window !== 'undefined') {

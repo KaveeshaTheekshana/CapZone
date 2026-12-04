@@ -35,6 +35,7 @@ from mms_engine import (
     NLLB_CT2_REPO,
     NLLB_TOK_REPO,
     SI_DICT_PATH,
+    SINHASPEECH_CT2_DIR,
     WHISPER_BASE_REPO,
     WHISPER_EN_REPO,
     WHISPER_SMALL_REPO,
@@ -54,9 +55,13 @@ if not os.path.exists(EN_DICT_PATH):
         EN_DICT_PATH,
     )
 
-print("[2/4] Ensuring Sinhala Speech ONNX INT8 Asset...")
+print("[2/4] Ensuring Sinhala Speech ONNX INT8 & SinhaSpeech CT2 Assets...")
 sess, proc = load_w2v_sinhala_onnx()
 del sess, proc
+if os.path.isfile(os.path.join(SINHASPEECH_CT2_DIR, "model.bin")):
+    print(f"      SinhaSpeech CT2 INT8 found at {SINHASPEECH_CT2_DIR}")
+else:
+    print(f"      [WARN] SinhaSpeech CT2 INT8 not found at {SINHASPEECH_CT2_DIR} (using ONNX CTC + Whisper).")
 cleanup()
 
 print("[3/4] Caching Fast Multilingual & Bilingual Speech Models (base.en, base, small)...")

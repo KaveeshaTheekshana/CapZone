@@ -2656,6 +2656,25 @@ function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLi
     });
 }
 
+function isLikelyFmAbhayaLegacySrt(rawSrt) {
+    if (!rawSrt || typeof rawSrt !== 'string') return false;
+    const textLines = rawSrt.split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(l => l && !/^\d+$/.test(l) && !l.includes('-->'));
+    const joined = textLines.join(' ');
+    if (!joined || /[\u0D80-\u0DFF\u0B80-\u0BFF\u0900-\u097F\u4E00-\u9FFF]/.test(joined)) {
+        return false;
+    }
+    const strictFmChars = joined.match(/[ÿÕÙÝþßÆ§¥¢£÷ªËÌÔÈÉÑÖÄÅÇÍÎÐÚðÞ]/g) || [];
+    const fmClusters = joined.match(/[A-Za-z]\.[%A-Za-z]|[A-Za-z];[A-Za-z=+]|;=|\.=|l=|ff[.,;<]/g) || [];
+    if (strictFmChars.length >= 2 || fmClusters.length >= 1) {
+        return true;
+    }
+    const enStopCount = (joined.match(/\b(?:the|is|are|was|were|you|your|and|that|this|with|for|not|have|from|they|but|what|when|how)\b/gi) || []).length;
+    const fmAsciiHints = (joined.match(/\b[a-z]{1,4}\.(?=\s|$)|f[.,;<][a-zA-Z]|w[dEe][a-zA-Z]/g) || []).length;
+    return enStopCount === 0 && (strictFmChars.length + fmClusters.length + fmAsciiHints) >= 2;
+}
+
 // 100% Free Local Meta NLLB-200 SRT Translation Engine Runner
 function runMmsSrtTranslateEngine(rawSrt, targetLanguage = 'Sinhala', clientId) {
     return new Promise((resolve, reject) => {
@@ -2664,10 +2683,15 @@ function runMmsSrtTranslateEngine(rawSrt, targetLanguage = 'Sinhala', clientId) 
         if (!fs.existsSync(scriptPath)) {
             return reject(new Error("mms_engine.py not found"));
         }
+        let preparedSrt = rawSrt;
+        if (sinhalaConverter && typeof sinhalaConverter.convertLegacyToUnicode === 'function' && isLikelyFmAbhayaLegacySrt(preparedSrt)) {
+            preparedSrt = sinhalaConverter.convertLegacyToUnicode(preparedSrt);
+            console.log(`[SRT Translate] Auto-converted FM-Abhaya Legacy SRT to Unicode (${preparedSrt.length} chars)`);
+        }
         const safeDir = (typeof uploadDir !== 'undefined' && fs.existsSync(uploadDir)) ? uploadDir : path.join(__dirname, 'uploads');
         if (!fs.existsSync(safeDir)) fs.mkdirSync(safeDir, { recursive: true });
         const tmpSrtPath = path.join(safeDir, `nllb_in_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.srt`);
-        fs.writeFileSync(tmpSrtPath, rawSrt, 'utf8');
+        fs.writeFileSync(tmpSrtPath, preparedSrt, 'utf8');
 
         const pythonProcess = require('child_process').spawn(pyBin, ['-u', scriptPath, '--translate', tmpSrtPath, targetLanguage], {
             env: { ...process.env, PYTHONIOENCODING: 'utf-8', MALLOC_ARENA_MAX: '2', OMP_NUM_THREADS: '2' }

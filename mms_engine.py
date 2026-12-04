@@ -46,6 +46,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 W2V_SI_REPO = "janiduchamika/wav2vec2-xls-r-300m-sinhala-general-185k"
 W2V_ONNX_DIR = os.path.join(BASE_DIR, "models", "w2v_si_onnx")
 W2V_ONNX_FILE = os.path.join(W2V_ONNX_DIR, "model_int8.onnx")
+SINHASPEECH_CT2_DIR = os.path.join(BASE_DIR, "models", "sinhaspeech_small_int8")
 
 WHISPER_EN_REPO = "Systran/faster-whisper-base.en"
 WHISPER_BASE_REPO = "Systran/faster-whisper-base"
@@ -59,6 +60,7 @@ EN_DICT_PATH = os.path.join(BASE_DIR, "dicts", "en_50k.txt")
 SAMPLE_RATE = 16000
 VAD_FRAME_MS = 20
 VAD_FRAME_SAMPLES = int(SAMPLE_RATE * VAD_FRAME_MS / 1000)
+CPU_THREADS = min(4, max(2, (os.cpu_count() or 2) // 2))
 
 # Spoken English loanwords/slang commonly heard inside Sinhala dialogue that stay in English
 SINHALA_TO_ENGLISH_PHRASES = [
@@ -105,6 +107,15 @@ EXTRA_SI_CORE_WORDS = {
     "මේක": 60000, "තමයි": 50000, "අලුත්": 40000, "අද": 55000, "හෙට": 35000, "ඊයේ": 35000,
     "මම": 60000, "එක": 55000, "එකක්": 40000, "එකේ": 40000, "එකට": 40000,
     "ගැන": 45000, "නිසා": 40000, "වගේ": 45000, "ඔබ": 40000, "අපි": 50000,
+    "ඔයාලත්": 40000, "නැතුව": 40000, "දෙන්නම": 35000, "දුවයි": 30000, "පුතයි": 30000,
+    "ඉංග්‍රීසි": 40000, "විෂයට": 32000, "විෂය": 35000, "පන්තිය": 35000, "මහගෙදර": 28000,
+    "කියලා": 48000, "ඒක": 50000, "මේ": 55000, "එන්න": 45000, "ඉන්න": 45000,
+    "වෙලා": 42000, "කරලා": 42000, "බලලා": 35000, "දීලා": 38000, "ගෙන": 38000,
+    "ගියා": 42000, "ආවා": 40000, "හිටියා": 36000, "ඕනේ": 45000, "ඕන": 45000,
+    "එපා": 42000, "දැන්": 50000, "තාම": 38000, "විතරයි": 38000, "හින්දා": 40000,
+    "එක්ක": 45000, "පස්සේ": 40000, "කලින්": 40000, "ටිකක්": 38000, "හරියට": 38000,
+    "ඇත්තටම": 38000, "පළවෙනි": 35000, "පොලිසියට": 30000, "බය": 35000,
+    "ආරච්චි": 28000, "සූරියආරච්චි": 28000, "සුසන්ත": 30000, "මහගෙදරේ": 28000,
 }
 
 SI_PRODUCTIVE_SUFFIXES = (
@@ -116,6 +127,7 @@ COMMON_EN_NOISE_STOPWORDS = {
     "a", "i", "to", "it", "on", "at", "in", "is", "be", "of", "or",
     "the", "my", "you", "we", "me", "he", "no", "so", "by", "as",
     "may", "can", "and", "are", "was", "for", "an", "do", "go", "oh",
+    "win", "see", "say", "tea", "man", "son", "sun", "igor", "ten",
 }
 
 SI_TO_LATIN_CONS = {
@@ -321,8 +333,8 @@ def scan_silero_windows(wav_path, max_win_sec=16.0, merge_gap_sec=0.40):
         vad_opts = VadOptions(
             threshold=0.45,
             min_speech_duration_ms=220,
-            min_silence_duration_ms=350,
-            speech_pad_ms=220,
+            min_silence_duration_ms=340,
+            speech_pad_ms=240,
         )
         chunk_samples = 900 * SAMPLE_RATE
         with open(wav_path, "rb") as f:
@@ -407,9 +419,9 @@ def sinhala_phonetic_key(word):
 
 
 def sinhala_consonant_skeleton(word):
-    """Pure consonant + leading-vowel skeleton ignoring all Sinhala combining vowel signs."""
+    """Pure consonant + leading-vowel skeleton ignoring Sinhala vowel signs and anusvara."""
     s = word.replace("\u200D", "").translate(SI_PHONETIC_TRANS)
-    return re.sub(r"[\u0DCA-\u0DDF\u0DF2\u0DF3]", "", s)
+    return re.sub(r"[\u0D82\u0D83\u0DCA-\u0DDF\u0DF2\u0DF3]", "", s)
 
 
 def load_lexicons():
@@ -474,6 +486,7 @@ def clean_sinhala_akshara_rules(text):
     s = re.sub(r"(^|\s)[\u0DCA-\u0DDF\u0DF2\u0DF3\u0D82\u0D83]+", r"\1", s)
     s = re.sub(r"([\u0DD2-\u0DD6])[\u0DD8-\u0DDF]+", r"\1", s)
     s = re.sub(r"([ක-ෆ])\1{2,}", r"\1", s)
+    s = re.sub(r"(?<![A-Za-z\u0D80-\u0DFF])ඉග(?:්\u200D?ර|\u0DD2ර|\u0DD3ර|\u0DCAර)[\u0DD2\u0DD3]?ස[\u0DD2\u0DD3\u0DCA]?(?![A-Za-z\u0D80-\u0DFF])", "ඉංග්‍රීසි", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -718,7 +731,7 @@ def load_w2v_sinhala_onnx():
 
     proc = AutoProcessor.from_pretrained(W2V_ONNX_DIR)
     so = ort.SessionOptions()
-    so.intra_op_num_threads = 2
+    so.intra_op_num_threads = CPU_THREADS
     so.inter_op_num_threads = 1
     sess = ort.InferenceSession(W2V_ONNX_FILE, so, providers=["CPUExecutionProvider"])
     return sess, proc
@@ -833,20 +846,88 @@ def refine_sinhala_window_words(raw_words, si_freq, phon_idx):
     return refined
 
 
-def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si_freq, phon_idx, en_hints_out=None):
+def transcribe_sinhala_whisper_windows(wav_path, windows):
+    """
+    Listen to Silero-isolated Sinhala speech slices using fine-tuned SinhaSpeech Small (CT2 INT8).
+    Runs with word_timestamps=False, temperature=[0.0], & beam_size=2 to avoid memory spikes,
+    fallback re-decode stalls, and silence hallucinations, releasing model RAM immediately after.
+    """
+    if not windows or not os.path.isfile(os.path.join(SINHASPEECH_CT2_DIR, "model.bin")):
+        return {}
+
+    from faster_whisper import WhisperModel
+    wh_si_by_win = {}
+    wm_si = WhisperModel(SINHASPEECH_CT2_DIR, device="cpu", compute_type="int8", cpu_threads=CPU_THREADS, local_files_only=True)
+    try:
+        total_w = len(windows)
+        log_step(f"[STEP] Stage 1 Speech fine-pass ({total_w} Sinhala sections)...")
+        for idx, (ws, we) in enumerate(windows):
+            sl = read_wav_slice(wav_path, ws, we)
+            if len(sl) < 1600:
+                continue
+            segs, _ = wm_si.transcribe(
+                sl,
+                language="si",
+                task="transcribe",
+                beam_size=2,
+                best_of=1,
+                temperature=[0.0],
+                vad_filter=False,
+                word_timestamps=False,
+                condition_on_previous_text=False,
+                repetition_penalty=1.20,
+                no_repeat_ngram_size=3,
+                no_speech_threshold=0.58,
+                log_prob_threshold=-1.15,
+                compression_ratio_threshold=2.2,
+                max_new_tokens=min(96, max(20, int((we - ws) * 8) + 8)),
+            )
+            parts = []
+            last_seg = ""
+            for s in segs:
+                raw_t = str(s.text or "").replace("\ufffd", "").strip()
+                if not raw_t:
+                    continue
+                nsp = float(getattr(s, "no_speech_prob", 0.0) or 0.0)
+                lp = float(getattr(s, "avg_logprob", 0.0) or 0.0)
+                cr = float(getattr(s, "compression_ratio", 1.0) or 1.0)
+                if is_hallucinated_segment(raw_t, nsp, lp, cr):
+                    continue
+                norm_k = raw_t.strip(".,?! ")
+                if norm_k and norm_k == last_seg:
+                    continue
+                last_seg = norm_k
+                cleaned = clean_sinhala_akshara_rules(raw_t)
+                if cleaned:
+                    parts.append(cleaned)
+            if parts:
+                wh_si_by_win[idx] = re.sub(r"\s+", " ", " ".join(parts)).strip()
+            if (idx + 1) % 6 == 0 or idx + 1 == total_w:
+                log_step(f"[STEP] Stage 1 Speech fine-pass {idx + 1}/{total_w}...")
+    finally:
+        del wm_si
+        release_memory()
+    return wh_si_by_win
+
+
+def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si_freq, phon_idx, en_hints_out=None, wh_si_by_win=None):
     """Keep spoken English inside Sinhala speech verbatim without translating it to fake Sinhala."""
     need_en = False
     win_modes = []
-    for win_words in win_word_lists:
+    for w_idx, win_words in enumerate(win_word_lists):
+        wh_txt = (wh_si_by_win or {}).get(w_idx, "")
+        wh_has_latin = bool(re.search(r"[A-Za-z]{2,}", wh_txt))
         if not win_words:
-            win_modes.append("empty")
+            win_modes.append("mixed" if wh_has_latin else "empty")
+            if wh_has_latin:
+                need_en = True
             continue
         si_cnt = sum(1 for x in win_words if x.get("in_si"))
         oov_items = [x for x in win_words if not x.get("in_si")]
         if si_cnt == 0 and len(win_words) >= 2:
             win_modes.append("full_en")
             need_en = True
-        elif oov_items:
+        elif oov_items or wh_has_latin:
             win_modes.append("mixed")
             need_en = True
         else:
@@ -856,7 +937,7 @@ def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si
         return win_word_lists, win_modes
 
     log_step("[STEP] Resolving bilingual English & Sinhala terms...")
-    wm_en = load_whisper_cached(WHISPER_EN_REPO, cpu_threads=2)
+    wm_en = load_whisper_cached(WHISPER_SMALL_REPO, cpu_threads=CPU_THREADS)
     try:
         for w_idx, (mode, (ws_win, we_win)) in enumerate(zip(win_modes, windows)):
             if mode == "pure_si" or mode == "empty":
@@ -864,19 +945,21 @@ def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si
 
             sl = read_wav_slice(wav_path, ws_win, we_win)
             segs, _ = wm_en.transcribe(
-                sl, beam_size=1, vad_filter=False, word_timestamps=True,
-                no_speech_threshold=0.70, condition_on_previous_text=False
+                sl, language="en", task="transcribe", beam_size=1, best_of=1, temperature=[0.0],
+                vad_filter=False, word_timestamps=True, repetition_penalty=1.20, no_repeat_ngram_size=3,
+                no_speech_threshold=0.72, log_prob_threshold=-0.95, compression_ratio_threshold=2.1,
+                condition_on_previous_text=False, max_new_tokens=min(64, max(16, int((we_win - ws_win) * 5) + 6))
             )
             full_en_words = []
             for s in segs:
-                if getattr(s, "no_speech_prob", 0.0) > 0.78:
+                if getattr(s, "no_speech_prob", 0.0) > 0.72:
                     continue
                 for ww in (s.words or []):
                     tok = re.sub(r"[^A-Za-z0-9'\-]", "", ww.word).strip()
                     low = re.sub(r"[^a-z]", "", tok.lower())
                     prob = float(getattr(ww, "probability", 0.0) or 0.0)
                     rank = en_freq.get(low, 999999)
-                    if tok and not HALLUCINATION_RE.match(tok):
+                    if tok and len(low) >= 2 and prob >= 0.45 and rank <= 30000 and not HALLUCINATION_RE.match(tok):
                         full_en_words.append({
                             "word": tok, "low": low, "prob": prob, "rank": rank,
                             "start": round(ws_win + ww.start, 3),
@@ -884,29 +967,41 @@ def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si
                         })
 
             if mode == "full_en" and full_en_words:
-                real_tokens = [x for x in full_en_words if x["rank"] <= 35000]
+                real_tokens = [x for x in full_en_words if x["rank"] <= 25000 and x["prob"] >= 0.62]
                 mean_prob = sum(x["prob"] for x in full_en_words) / len(full_en_words)
                 real_ratio = len(real_tokens) / len(full_en_words)
-                if mean_prob >= 0.55 and real_ratio >= 0.60 and len(real_tokens) >= 2:
+                if mean_prob >= 0.65 and real_ratio >= 0.65 and len(real_tokens) >= 2:
                     win_word_lists[w_idx] = [{
                         "word": x["word"], "start": x["start"], "end": x["end"],
                         "in_si": False, "is_en": True,
-                    } for x in full_en_words if x["prob"] >= 0.30]
+                    } for x in full_en_words if x["prob"] >= 0.55]
+                    if en_hints_out is not None:
+                        en_hints_out[w_idx] = " ".join(x["word"] for x in win_word_lists[w_idx])
                     continue
 
             cur_list = win_word_lists[w_idx]
             new_list = []
+            consumed_until = -1.0
+            last_picked_low = ""
+            oov_hint_words = []
             for item in cur_list:
                 if item.get("in_si"):
                     new_list.append(item)
                     continue
+                if consumed_until > 0:
+                    ov = min(item["end"], consumed_until) - item["start"]
+                    dur_it = max(0.05, item["end"] - item["start"])
+                    if item["end"] <= consumed_until + 0.08 or (ov / dur_it >= 0.45) or (last_picked_low and item["start"] <= consumed_until + 0.14 and en_phonetic_skeleton_score(item["word"], last_picked_low, 0.8) >= 0.45):
+                        # Drop split second half / tail of a CTC token already replaced by an overlapping English word
+                        continue
 
                 mapped_phrase = apply_sinhala_loanword_english(item["word"])
                 if re.search(r"[A-Za-z]{2,}", mapped_phrase) and not re.search(r"[\u0D80-\u0DFF]", mapped_phrase):
                     new_list.append({"word": mapped_phrase, "start": item["start"], "end": item["end"], "in_si": False, "is_en": True})
+                    oov_hint_words.append(mapped_phrase)
                     continue
 
-                sp_s, sp_e = item["start"] - 0.20, item["end"] + 0.20
+                sp_s, sp_e = item["start"] - 0.18, item["end"] + 0.18
                 overlaps = [ew for ew in full_en_words if ew["end"] >= sp_s and ew["start"] <= sp_e]
                 picked = []
                 for ew in overlaps:
@@ -915,21 +1010,26 @@ def resolve_code_switched_english(wav_path, win_word_lists, windows, en_freq, si
                         continue
                     score = en_phonetic_skeleton_score(item["word"], low, prob)
                     if low in COMMON_EN_NOISE_STOPWORDS:
-                        if prob >= 0.88 and score >= 0.78:
+                        if prob >= 0.90 and score >= 0.80:
                             picked.append(ew)
-                    elif score >= (0.58 if rank <= 5000 else 0.62) or (prob >= 0.78 and en_phonetic_compatible(item["word"], low) and rank <= 12000):
+                    elif (prob >= 0.72 and score >= 0.62) or (prob >= 0.84 and en_phonetic_compatible(item["word"], low) and rank <= 12000):
                         picked.append(ew)
+                    elif prob >= 0.65 and score >= 0.56 and ew["word"] not in oov_hint_words:
+                        oov_hint_words.append(ew["word"])
 
                 if picked:
                     for ew in picked:
                         new_list.append({"word": ew["word"], "start": ew["start"], "end": ew["end"], "in_si": False, "is_en": True})
+                        if ew["word"] not in oov_hint_words:
+                            oov_hint_words.append(ew["word"])
+                        if ew["end"] > consumed_until:
+                            consumed_until = ew["end"]
+                            last_picked_low = ew["low"]
                 else:
                     rep, _ = repair_sinhala_word(item["word"], si_freq, phon_idx, strict_match=True)
                     new_list.append({"word": apply_sinhala_loanword_english(rep), "start": item["start"], "end": item["end"], "in_si": True})
-            if en_hints_out is not None and full_en_words:
-                hints = [x["word"] for x in full_en_words if x["prob"] >= 0.42 and x["rank"] <= 35000]
-                if hints:
-                    en_hints_out[w_idx] = " ".join(hints)
+            if en_hints_out is not None and oov_hint_words:
+                en_hints_out[w_idx] = " ".join(oov_hint_words)
             win_word_lists[w_idx] = new_list
     finally:
         del wm_en
@@ -961,35 +1061,47 @@ def detect_audio_mode(wav_path, windows, stream_lang, si_freq):
         sample_wins = [windows[min(len(windows) - 1, p)] for p in sorted(set(picks))]
 
     votes = {}
-    wm = load_whisper_cached(WHISPER_BASE_REPO, cpu_threads=2)
+    wm = load_whisper_cached(WHISPER_BASE_REPO, cpu_threads=CPU_THREADS)
     try:
         chunks = []
         total_probe_s = 0.0
         for ws, we in sample_wins:
-            take = min(we, ws + 8.0)
+            take = min(we, ws + 6.0)
             sl = read_wav_slice(wav_path, ws, take)
             if len(sl) >= 1600:
                 chunks.append(sl)
                 total_probe_s += len(sl) / SAMPLE_RATE
-                _, info = wm.transcribe(sl, beam_size=1, vad_filter=False, condition_on_previous_text=False)
-                lg = str(getattr(info, "language", "") or "").lower().strip()
-                prob = float(getattr(info, "language_probability", 0.0) or 0.0)
-                if lg:
-                    votes[lg] = votes.get(lg, 0.0) + prob
-        if len(chunks) > 1 and total_probe_s >= 4.0:
-            merged_probe = np.concatenate(chunks)[:SAMPLE_RATE * 24]
-            _, info_full = wm.transcribe(merged_probe, beam_size=1, vad_filter=False, condition_on_previous_text=False)
+                if total_probe_s >= 14.0:
+                    break
+        if chunks:
+            merged_probe = np.concatenate(chunks)[:SAMPLE_RATE * 14]
+            _, info_full = wm.transcribe(
+                merged_probe, beam_size=1, best_of=1, temperature=[0.0],
+                vad_filter=False, condition_on_previous_text=False, max_new_tokens=32
+            )
             lg_f = str(getattr(info_full, "language", "") or "").lower().strip()
             pr_f = float(getattr(info_full, "language_probability", 0.0) or 0.0)
             if lg_f:
                 votes[lg_f] = votes.get(lg_f, 0.0) + pr_f * 2.0
+        if not votes or max(votes.values()) < 1.15:
+            for ws, we in sample_wins[:2]:
+                sl = read_wav_slice(wav_path, ws, min(we, ws + 6.0))
+                if len(sl) >= 1600:
+                    _, info = wm.transcribe(
+                        sl, beam_size=1, best_of=1, temperature=[0.0],
+                        vad_filter=False, condition_on_previous_text=False, max_new_tokens=20
+                    )
+                    lg = str(getattr(info, "language", "") or "").lower().strip()
+                    prob = float(getattr(info, "language_probability", 0.0) or 0.0)
+                    if lg:
+                        votes[lg] = votes.get(lg, 0.0) + prob
     finally:
         del wm
         release_memory()
 
     best_lang = max(votes.items(), key=lambda x: x[1])[0] if votes else ""
     total_vote_w = sum(votes.values()) if votes else 0.0
-    avg_prob = (votes.get(best_lang, 0.0) / max(1.0, len(sample_wins) + 2.0)) if best_lang else 0.0
+    avg_prob = (votes.get(best_lang, 0.0) / max(1.0, total_vote_w)) * min(1.0, total_vote_w / 2.0) if best_lang else 0.0
 
     # Strict Sinhala lexical anchor verification (prevents Tamil/English short homophones matching as Sinhala)
     si_hit_ratio = 0.0
@@ -998,13 +1110,13 @@ def detect_audio_mode(wav_path, windows, stream_lang, si_freq):
         sess, proc = load_w2v_sinhala_onnx()
         try:
             tot_tok = 0
-            for ws, we in sample_wins[:3]:
-                sl = read_wav_slice(wav_path, ws, min(we, ws + 16.0))
+            for ws, we in sample_wins[:2]:
+                sl = read_wav_slice(wav_path, ws, min(we, ws + 10.0))
                 if len(sl) < 1600:
                     continue
                 inp = proc(sl, sampling_rate=SAMPLE_RATE, return_tensors="np").input_values.astype("float32")
                 logits = sess.run(["logits"], {"input_values": inp})[0]
-                raw = decode_ctc_words_with_gaps(logits, proc.tokenizer, ws, min(we, ws + 16.0) - ws)
+                raw = decode_ctc_words_with_gaps(logits, proc.tokenizer, ws, min(we, ws + 10.0) - ws)
                 for w in raw:
                     tot_tok += 1
                     wt = w["word"]
@@ -1029,13 +1141,14 @@ def detect_audio_mode(wav_path, windows, stream_lang, si_freq):
     return "sinhala_bilingual", "si"
 
 
-def load_whisper_cached(repo, cpu_threads=2):
+def load_whisper_cached(repo, cpu_threads=None):
     """Load faster-whisper from local cache first so DNS/Hub stalls never delay runs."""
     from faster_whisper import WhisperModel
+    threads = cpu_threads or CPU_THREADS
     try:
-        return WhisperModel(repo, device="cpu", compute_type="int8", cpu_threads=cpu_threads, local_files_only=True)
+        return WhisperModel(repo, device="cpu", compute_type="int8", cpu_threads=threads, local_files_only=True)
     except Exception:
-        return WhisperModel(repo, device="cpu", compute_type="int8", cpu_threads=cpu_threads, local_files_only=False)
+        return WhisperModel(repo, device="cpu", compute_type="int8", cpu_threads=threads, local_files_only=False)
 
 
 def load_nllb_translator():
@@ -1562,18 +1675,35 @@ def translate_lines_hybrid(lines, src_nllb, tgt_nllb, preserve_english_terms=Tru
     return [x if x else lines[i] for i, x in enumerate(out)]
 
 
+def _eval_speech_curve(orig_items, frac):
+    """Map normalized progress frac in [0, 1] strictly onto spoken CTC intervals (skipping silence gaps)."""
+    f = min(1.0, max(0.0, float(frac)))
+    weights = [max(2.0, float(len(re.sub(r"\s+", "", str(it.get("word") or ""))))) for it in orig_items]
+    tot = sum(weights) or 1.0
+    cum = 0.0
+    for idx, (it, w) in enumerate(zip(orig_items, weights)):
+        s_i = float(it["start"])
+        e_i = max(s_i + 0.08, float(it["end"]))
+        u0 = cum / tot
+        cum += w
+        u1 = cum / tot
+        if f <= u1 or idx == len(orig_items) - 1:
+            span_u = max(1e-6, u1 - u0)
+            local = min(1.0, max(0.0, (f - u0) / span_u))
+            return s_i + local * (e_i - s_i)
+    return float(orig_items[-1]["end"])
+
+
 def remap_tokens_to_word_timings(orig_items, corrected_text, is_si_target=True):
-    """Map corrected words back onto Stage 1 MMS/Wav2Vec2 speech timestamps accurately."""
+    """Map corrected words back onto Stage 1 speech timestamps accurately without spanning silence gaps."""
     if not orig_items or not corrected_text:
         return []
-    win_start = float(orig_items[0]["start"])
-    win_end = max(win_start + 0.14, float(orig_items[-1]["end"]))
     raw_toks = [t for t in str(corrected_text).split() if t.strip()]
     if not raw_toks:
         return []
 
     aligned = []
-    if len(raw_toks) == len(orig_items):
+    if len(raw_toks) == len(orig_items) and len(orig_items) > 1:
         for orig, tok in zip(orig_items, raw_toks):
             lang_t = "English" if (re.fullmatch(r"[A-Za-z0-9'\-.,?!]+", tok) or not is_si_target) else "Sinhala"
             clean_t = sanitize_caption_text(tok, lang_t)
@@ -1591,28 +1721,76 @@ def remap_tokens_to_word_timings(orig_items, corrected_text, is_si_target=True):
             clean_toks.extend(ct.split())
     if not clean_toks:
         return []
-    step = (win_end - win_start) / len(clean_toks)
+
+    tok_weights = [max(2.0, float(len(re.sub(r"[^A-Za-z0-9\u0D80-\u0DFF]", "", t)))) for t in clean_toks]
+    tot_tw = sum(tok_weights) or 1.0
+    cum = 0.0
     for k, tok in enumerate(clean_toks):
-        ws = round(win_start + k * step, 3)
-        we = round(max(ws + 0.08, win_start + (k + 0.92) * step), 3)
+        f0 = cum / tot_tw
+        cum += tok_weights[k]
+        f1 = cum / tot_tw
+        ws = round(_eval_speech_curve(orig_items, f0), 3)
+        we = round(max(ws + 0.08, _eval_speech_curve(orig_items, f1)), 3)
         aligned.append({"word": tok, "start": ws, "end": we})
     return aligned
 
 
-def refine_sinhala_asr_windows_hybrid(win_word_lists, en_hints, si_freq):
+def _score_si_candidate_text(txt, si_freq):
+    """Heuristic lexical quality score for offline Sinhala fallback selection."""
+    toks = [t.strip(".,?!'\"") for t in str(txt or "").split() if t.strip(".,?!'\"")]
+    if not toks:
+        return -999.0
+    valid_si = 0
+    oov_si = 0
+    en_toks = 0
+    for t in toks:
+        if re.fullmatch(r"[A-Za-z0-9'\-]+", t):
+            en_toks += 1
+        elif is_valid_sinhala_word(t, si_freq):
+            valid_si += 1
+        else:
+            oov_si += 1
+    return (valid_si * 2.0) + (en_toks * 1.2) - (oov_si * 1.1)
+
+
+def _choose_best_offline_si_draft(ctc_txt, wh_txt, en_hint, si_freq):
+    """Select cleaner Sinhala acoustic draft locally when cloud inference is unavailable."""
+    if not wh_txt:
+        return ctc_txt
+    if not ctc_txt:
+        return wh_txt
+    sc_ctc = _score_si_candidate_text(ctc_txt, si_freq)
+    sc_wh = _score_si_candidate_text(wh_txt, si_freq)
+    chosen = wh_txt if sc_wh >= sc_ctc else ctc_txt
+    if en_hint:
+        low_ch = chosen.lower()
+        missing_en = [w for w in en_hint.split() if w.lower() not in low_ch and len(w) >= 2]
+        if missing_en and chosen == wh_txt and sc_wh <= sc_ctc + 1.5:
+            # Prefer CTC skeleton if Whisper dropped an English phrase completely
+            chosen = ctc_txt
+    return chosen
+
+
+def refine_sinhala_asr_windows_hybrid(win_word_lists, en_hints, si_freq, wh_si_by_win=None):
     """
-    Keep exact MMS/Wav2Vec2 timestamps per window while fixing Sinhala word orthography and
-    code-switched English loanwords via cloud word engine (`nemotron-3.5-bolt-e4b` -> `agy`).
+    Fuse time-anchored CTC Sinhala (`ctc_si`), fine-tuned SinhaSpeech (`wh_si`), and confident
+    English audio hints (`en_hint`) via cloud word engine (`nemotron-3.5-bolt-e4b` -> `agy`)
+    with cross-window conversation context and safe local lexical fallback.
     """
+    max_wins = max(len(win_word_lists), (max(wh_si_by_win.keys()) + 1) if wh_si_by_win else 0)
     payload_items = []
-    for w_idx, wl in enumerate(win_word_lists):
-        if not wl:
-            continue
-        draft = " ".join(x["word"] for x in wl if x.get("word")).strip()
-        if not draft:
-            continue
-        item = {"id": w_idx, "draft": draft}
+    for w_idx in range(max_wins):
+        wl = win_word_lists[w_idx] if w_idx < len(win_word_lists) else []
+        ctc_txt = " ".join(x["word"] for x in wl if x.get("word")).strip()
+        wh_txt = (wh_si_by_win or {}).get(w_idx, "").strip()
         hint = (en_hints or {}).get(w_idx, "").strip()
+        if not ctc_txt and not wh_txt:
+            continue
+        item = {"id": w_idx}
+        if ctc_txt:
+            item["ctc_si"] = ctc_txt
+        if wh_txt:
+            item["wh_si"] = wh_txt
         if hint:
             item["en_hint"] = hint
         payload_items.append(item)
@@ -1621,32 +1799,44 @@ def refine_sinhala_asr_windows_hybrid(win_word_lists, en_hints, si_freq):
         return {}
 
     sys_prompt = (
-        "You are an expert Sri Lankan Sinhala subtitle orthography editor. "
+        "You are an expert Sri Lankan Sinhala & bilingual Singlish subtitle transcriber and orthography editor. "
         'Output ONLY strict JSON {"items":[{"id":int,"out":str}]} without markdown fences or extra words.'
     )
 
     def _build_asr_prompt(batch):
         inst = (
-            "Refine each Sinhala/Singlish speech window (`draft`, plus optional English audio hint `en_hint`) into clean subtitles (`out`).\n"
+            "Reconstruct the exact spoken Sri Lankan Sinhala / Singlish words (`out`) for each consecutive speech window.\n"
+            "Inputs per window:\n"
+            "- `ctc_si`: Phonetic time-anchored Sinhala acoustic draft (never drifts after English words, may misspell vowels/akshara).\n"
+            "- `wh_si` (optional): Fine-tuned Sinhala Whisper draft (clean Sinhala spelling & grammar when fluent; occasionally drifts into odd gibberish right after fast English words).\n"
+            "- `en_hint` (optional): High-confidence spoken English words detected in the same audio window.\n"
             "Rules:\n"
-            "1. Fix Sinhala spelling errors, pillam, and ZWJ conjuncts (e.g. `මිත්‍රයා`, `ප්‍රශ්න`, `ක්‍රමය`).\n"
-            "2. Whenever `en_hint` confirms spoken English words like `school`, `new sigma`, `update`, `computer`, `software`, "
-            "`download`, keep those exact English words inside the Sinhala sentence while preserving ALL surrounding valid Sinhala "
-            "words (e.g. `අද`, `මම`, `යනවා`, `මේක`, `තමයි`, `අලුත්`, `එක`).\n"
-            "3. Preserve exact spoken meaning & word span; NEVER invent unrelated words or extra sentences."
+            "1. Fuse all signals using neighboring windows as conversation context: recover exact Sinhala words and Sri Lankan personal/place names from phonetic cues (`නිතසා`->`නිසා`, `ඔහුලොත්`->`ඔයාලත්`, `සසොන්ත`->`සුසන්ත`, `සුරි ආරච්චි`->`සූරියආරච්චි`, `මාගෙදරේ`->`මහගෙදර`), fixing pillam & ZWJ conjuncts (`මිත්‍රයා`, `ප්‍රශ්න`, `ඉංග්‍රීසි`). Never drop personal names clearly heard in `ctc_si`.\n"
+            "2. Keep genuine spoken English code-switching confirmed by `en_hint` / phonetics (`same`, `challenges`, `school`, `new sigma`, `update`, `video`) cleanly in English inside the Sinhala sentence, and remove any half-transliterated Sinhala phonetic tail left next to it (e.g. `challenges වෙන්ජේස්` -> `challenges`).\n"
+            "3. Preserve exact spoken meaning & word span; NEVER invent extra filler sentences not grounded in `ctc_si` or `wh_si`."
         )
         return inst + "\nInput JSON:\n" + json.dumps(batch, ensure_ascii=False)
 
-    cloud_map = run_cloud_word_engine(payload_items, _build_asr_prompt, sys_prompt, batch_size=35)
+    cloud_map = run_cloud_word_engine(payload_items, _build_asr_prompt, sys_prompt, batch_size=30)
     refined_text_by_win = {}
     for item in payload_items:
         w_idx = item["id"]
+        ctc_txt = item.get("ctc_si", "")
+        wh_txt = item.get("wh_si", "")
+        hint = item.get("en_hint", "")
+        src_comb = f"{ctc_txt} {wh_txt}".strip()
         if w_idx in cloud_map:
-            cleaned = _clean_agy_text_line(cloud_map[w_idx], src_hint=item["draft"])
+            cleaned = _clean_agy_text_line(cloud_map[w_idx], src_hint=src_comb)
             cleaned = apply_sinhala_loanword_english(cleaned)
-            cleaned = postprocess_sinhala_orthography(cleaned, en_source=item["draft"], si_freq=si_freq)
+            cleaned = postprocess_sinhala_orthography(cleaned, en_source=src_comb, si_freq=si_freq)
             if cleaned:
                 refined_text_by_win[w_idx] = cleaned
+                continue
+        best_fb = _choose_best_offline_si_draft(ctc_txt, wh_txt, hint, si_freq)
+        if best_fb:
+            cleaned_fb = postprocess_sinhala_orthography(apply_sinhala_loanword_english(best_fb), en_source=src_comb, si_freq=si_freq)
+            if cleaned_fb:
+                refined_text_by_win[w_idx] = cleaned_fb
     return refined_text_by_win
 
 
@@ -1722,7 +1912,7 @@ def run_foreign_or_english_stage1(wav_path, windows, src_lang, is_english_native
     lang_arg = "en" if is_english_native else src_lang
     log_step(f"[STEP] Stage 1 Speech listening ({len(windows)} dialogue segments)...")
 
-    wm = load_whisper_cached(repo, cpu_threads=2)
+    wm = load_whisper_cached(repo, cpu_threads=CPU_THREADS)
     en_segments = []
     last_text = ""
     repeat_run = 0
@@ -1738,6 +1928,7 @@ def run_foreign_or_english_stage1(wav_path, windows, src_lang, is_english_native
                 task=task_mode,
                 beam_size=1,
                 best_of=1,
+                temperature=[0.0],
                 vad_filter=False,
                 word_timestamps=False,
                 condition_on_previous_text=False,
@@ -1746,6 +1937,7 @@ def run_foreign_or_english_stage1(wav_path, windows, src_lang, is_english_native
                 no_speech_threshold=0.60,
                 log_prob_threshold=-1.05,
                 compression_ratio_threshold=2.2,
+                max_new_tokens=min(140, max(24, int((we - ws) * 6) + 10)),
             )
             for s in segs:
                 raw_t = str(s.text or "").strip()
@@ -1783,7 +1975,7 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
         extract_pcm_wav(media_path, tmp_wav, ffmpeg_cmd=ffmpeg_cmd)
 
         # Preliminary speech scan using Silero VAD across entire timeline (works up to 3h+)
-        windows, total_sec = scan_silero_windows(tmp_wav, max_win_sec=16.0, merge_gap_sec=0.40)
+        windows, total_sec = scan_silero_windows(tmp_wav, max_win_sec=14.0, merge_gap_sec=0.42)
         log_step(f"[STEP] Speech scan found {len(windows)} voice sections across {round(total_sec, 1)}s.")
         if not windows:
             return {"srt": "", "en_srt": "", "si_srt": "", "words": []}
@@ -1816,7 +2008,7 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
             log_step(f"[STEP] Sync ready: {len(si_words)} Sinhala words synchronized.")
             return {"srt": si_srt, "en_srt": en_srt, "si_srt": si_srt, "words": si_words, "detected_language": src_lang}
 
-        # Path 2: Sinhala / Bilingual Sinhala+English speech ("අද මම school යනවා")
+        # Path 2: Sinhala / Bilingual Sinhala+English speech (sequential model loading stays <700MB RSS)
         log_step(f"[STEP] Stage 1 Speech listening ({len(windows)} Sinhala sections)...")
         sess, proc = load_w2v_sinhala_onnx()
         win_word_lists = []
@@ -1838,17 +2030,22 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
             del sess, proc
             release_memory()
 
+        wh_si_by_win = transcribe_sinhala_whisper_windows(tmp_wav, windows)
         en_hints = {}
-        win_word_lists, _ = resolve_code_switched_english(tmp_wav, win_word_lists, windows, en_freq, si_freq, phon_idx, en_hints_out=en_hints)
-        refined_win_texts = refine_sinhala_asr_windows_hybrid(win_word_lists, en_hints, si_freq)
+        win_word_lists, _ = resolve_code_switched_english(
+            tmp_wav, win_word_lists, windows, en_freq, si_freq, phon_idx,
+            en_hints_out=en_hints, wh_si_by_win=wh_si_by_win
+        )
+        refined_win_texts = refine_sinhala_asr_windows_hybrid(win_word_lists, en_hints, si_freq, wh_si_by_win=wh_si_by_win)
 
         si_aligned_words = []
         si_lines_for_en = []
         si_spans_for_en = []
         for w_idx, (wl, (ws, we)) in enumerate(zip(win_word_lists, windows)):
             win_toks = []
-            if w_idx in refined_win_texts and wl:
-                mapped_items = remap_tokens_to_word_timings(wl, refined_win_texts[w_idx], is_si_target=True)
+            anchor_items = wl if wl else ([{"word": refined_win_texts[w_idx], "start": ws, "end": we}] if w_idx in refined_win_texts else [])
+            if w_idx in refined_win_texts and anchor_items:
+                mapped_items = remap_tokens_to_word_timings(anchor_items, refined_win_texts[w_idx], is_si_target=True)
                 for m_it in mapped_items:
                     si_aligned_words.append(m_it)
                     win_toks.append(m_it["word"])
@@ -1884,6 +2081,102 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
             pass
 
 
+FM_LEGACY_SPECIAL_PAIRS = [
+    ("fõjd`", "වේවා!"), ("wÆ;a", "අලුත්"), ("wjqreoaola", "අවුරුද්දක්"),
+    ("wïud", "අම්මා"), ("wïu", "අම්ම"), ("Y%S", "ශ්‍රී"), ("Y%s", "ශ්‍රි"), ("Y%", "ශ්‍ර"),
+    ("fl%da", "ක්‍රෝ"), ("fl%d", "ක්‍රො"), ("fl%a", "ක්‍රේ"), ("fl%", "ක්‍රෙ"),
+    ("fm%da", "ප්‍රෝ"), ("fm%d", "ප්‍රො"), ("fma%", "ප්‍රේ"), ("fm%", "ප්‍රෙ"),
+    ("f;%da", "ත්‍රෝ"), ("f;%d", "ත්‍රො"), ("f;a%", "ත්‍රේ"), ("f;%", "ත්‍රෙ"),
+    ("f.%da", "ග්‍රෝ"), ("f.%d", "ග්‍රො"), ("f.a%", "ග්‍රේ"), ("f.%", "ග්‍රෙ"),
+    ("fn%da", "බ්‍රෝ"), ("fn%d", "බ්‍රො"), ("fna%", "බ්‍රේ"), ("fn%", "බ්‍රෙ"),
+    ("føda", "ද්‍රෝ"), ("fød", "ද්‍රො"), ("føa", "ද්‍රේ"), ("fø", "ද්‍රෙ"),
+    ("fia%", "ස්‍රේ"), ("fi%", "ස්‍රෙ"), ("fÜ%", "ට්‍රේ"), ("fg%", "ට්‍රෙ"),
+    ("fï", "මේ"), ("fÜ", "ටේ"), ("fõ", "වේ"), ("f¾", "රේ"),
+    ("f–", "ජේ"), ("fÊ", "ජේ"), ("fè", "ධේ"), ("Ð,", "ඪී"),
+    ("Ëda", "ක්‍ෂෝ"), ("Ëd", "ක්‍ෂො"), ("Ëa", "ක්‍ෂේ"), ("Ë", "ක්‍ෂ"),
+    ("Ìda", "ක්‍ෂෝ"), ("Ìd", "ක්‍ෂො"), ("Ìa", "ක්‍ෂේ"), ("Ì", "ක්‍ෂ"),
+    ("ft", "ඓ"), ("´", "ඕ"), ("#", "ඃ"), ("{", "ඥ"), ("}", "ඤ"), ("©", "ර්‍ය"), ("CO", "ඣ"),
+    ("Æ", "ලු"), ("¨", "ලූ"), ("¢", "ඳි"), ("£", "ඳී"), ("÷", "ඳු"), ("ª", "ඳූ"),
+    ("ï", "ම්"), ("ÿ", "දු"), ("È", "දි"), ("§", "දී"), ("¥", "දූ"),
+    ("í", "බ්"), ("ì", "බි"), ("î", "බී"), ("ñ", "මි"), ("ó", "මී"),
+    ("ò", "ඹ්"), ("ô", "ඹි"), ("ö", "ඹී"), ("ù", "වී"), ("ú", "වි"), ("õ", "ව්"),
+    ("Ü", "ට්"), ("á", "ටි"), ("à", "ටී"), ("â", "ඩ්"), ("ä", "ඩි"), ("ã", "ඩී"),
+    ("å", "ඬ්"), ("ç", "ඬි"), ("é", "ඬී"), ("É", "ච්"), ("Ñ", "චි"), ("Ö", "චී"),
+    ("–", "ජ්"), ("Ê", "ජ්"), ("ð", "ජි"), ("Ô", "ජී"), ("„", "ජී"), ("”", "ණී"),
+    ("è", "ධ්"), ("ê", "ධි"), ("ë", "ධී"), ("À", "ඨි"), ("Á", "ඨී"), ("Î", "ඪී"),
+    ("Ò", "ථී"), ("Ó", "ථී"), ("Ú", "ඵී"), ("Ý", "ඵි"), ("‰", "ඡි"), ("™", "ඤු"),
+    ("Ä", "ඛ්"), ("Å", "ඛි"), ("Ç", "ඛී"), ("¾", "ර්"), ("ß", "රි"), ("Í", "රී"),
+    ("Ù", "ඞ්"), ("û", "ඞ්"), ("ü", "ඞී"), ("þ", "ඡ්"), ("ý", "ඡි"), ("Â", "ඡී"),
+    ("re", "රු"), ("rE", "රූ"), ("wd", "ආ"), ("we", "ඇ"), ("wE", "ඈ"), ("w", "අ"),
+    ("b", "ඉ"), ("B", "ඊ"), ("W!", "ඌ"), ("W", "උ"),
+    ("ta", "ඒ"), ("t", "එ"), ("Ta", "ඕ"), ("T!a", "ඖ"), ("T!", "ඖ"), ("T", "ඔ"),
+]
+
+FM_LEGACY_CONS = {
+    "l": "ක", "L": "ඛ", ".": "ග", ">": "ඝ", "p": "ච", "P": "ඡ", "c": "ජ", "C": "ඣ",
+    "g": "ට", "G": "ඨ", "v": "ඩ", "V": "ඪ", ";": "ත", ":": "ථ", "o": "ද", "O": "ධ",
+    "k": "න", "K": "ණ", "m": "ප", "M": "ඵ", "n": "බ", "N": "භ", "u": "ම", "h": "ය",
+    "r": "ර", ",": "ල", "<": "ළ", "j": "ව", "i": "ස", "Y": "ශ", "I": "ෂ", "y": "හ",
+    "*": "ෆ", "Õ": "ඟ", "~": "ඬ", "|": "ඳ", "[": "ඤ", "U": "ඹ", "R": "ඍ",
+}
+
+
+def _fm_convert_chunk(chunk):
+    s = chunk
+    for k, v in FM_LEGACY_SPECIAL_PAIRS:
+        s = s.replace(k, v)
+    for ck, sc in FM_LEGACY_CONS.items():
+        s = s.replace("ff" + ck + "%", sc + "්‍රෛ")
+        s = s.replace("f" + ck + "%da", sc + "්‍රෝ")
+        s = s.replace("f" + ck + "%d", sc + "්‍රො")
+        s = s.replace("f" + ck + "%a", sc + "්‍රේ")
+        s = s.replace("f" + ck + "%", sc + "්‍රෙ")
+        s = s.replace("ff" + ck, sc + "ෛ")
+        s = s.replace("f" + ck + "da", sc + "ෝ")
+        s = s.replace("f" + ck + "d", sc + "ො")
+        s = s.replace("f" + ck + "a", sc + "ේ")
+        s = s.replace("f" + ck, sc + "ෙ")
+    for ck, sc in FM_LEGACY_CONS.items():
+        for suf, rep in (
+            ("%da", "්‍රා්"), ("%d", "්‍රා"), ("%e", "්‍රැ"), ("%E", "්‍රෑ"),
+            ("%s", "්‍රි"), ("%S", "්‍රී"), ("%q", "්‍රු"), ("%Q", "්‍රූ"),
+            ("%=", "්‍රු"), ("%+", "්‍රූ"), ("%a", "්‍ර්"), ("%", "්‍ර"),
+            ("da", "ා්"), ("d", "ා"), ("e", "ැ"), ("E", "ෑ"),
+            ("s", "ි"), ("S", "ී"), ("q", "ු"), ("Q", "ූ"),
+            ("=", "ු"), ("+", "ූ"), ("a", "්"), ("H", "්‍ය"), ("", ""),
+        ):
+            s = s.replace(ck + suf, sc + rep)
+    return s.replace("x", "ං").replace("H", "ඃ").replace("'", ".").replace("`", "!")
+
+
+def _maybe_convert_fm_abhaya_lines(lines, en_freq=None):
+    """Detect and convert Legacy FM-Abhaya SRT lines into Unicode Sinhala before translation."""
+    joined = " ".join(lines[:20])
+    if not joined or re.search(r"[\u0D80-\u0DFF\u0B80-\u0BFF\u0900-\u097F]", joined):
+        return lines
+    strict_fm = len(re.findall(r"[ÿÕÙÝþßÆ§¥¢£÷ªËÌÔÈÉÑÖÄÅÇÍÎÐÚðÞ]", joined))
+    clusters = len(re.findall(r"[A-Za-z]\.[%A-Za-z]|[A-Za-z];[A-Za-z=+]|;=|\.=|l=|ff[.,;<]", joined))
+    en_stops = len(re.findall(r"\b(?:the|is|are|was|were|you|your|and|that|this|with|for|not|have|from|they|but)\b", joined, flags=re.I))
+    ascii_hints = len(re.findall(r"\b[a-z]{1,4}\.(?=\s|$)|f[.,;<][a-zA-Z]|w[dEe][a-zA-Z]", joined))
+    if not (strict_fm >= 2 or clusters >= 1 or (en_stops == 0 and (strict_fm + ascii_hints) >= 2)):
+        return lines
+
+    out_lines = []
+    for ln in lines:
+        toks = []
+        for tok in ln.split():
+            m = re.match(r"^([A-Za-z]{3,})([.,?!']*)$", tok)
+            if m:
+                conv = _fm_convert_chunk(m.group(1))
+                low = m.group(1).lower()
+                if re.search(r"[A-Za-z]", conv) or re.match(r"^[\u0DCA-\u0DDF\u200D]", conv) or (en_freq and en_freq.get(low, 999999) <= 12000):
+                    toks.append(tok)
+                    continue
+            toks.append(_fm_convert_chunk(tok))
+        out_lines.append(" ".join(toks))
+    return out_lines
+
+
 def translate_srt_file(input_srt_path, target_language="Sinhala"):
     with open(input_srt_path, "r", encoding="utf-8-sig", errors="replace") as f:
         raw_srt = f.read()
@@ -1910,16 +2203,17 @@ def translate_srt_file(input_srt_path, target_language="Sinhala"):
     if not parsed:
         return {"success": False, "error": "No valid SRT subtitle blocks found.", "srt": ""}
 
-    src_nllb = detect_text_nllb_lang([b["text"] for b in parsed])
+    si_freq, en_freq, _ = load_lexicons()
+    raw_lines = _maybe_convert_fm_abhaya_lines([b["text"] for b in parsed], en_freq=en_freq)
+    src_nllb = detect_text_nllb_lang(raw_lines)
     tgt_nllb = map_lang_to_nllb(target_language)
     is_si_target = (tgt_nllb == "sin_Sinh")
-    si_freq = load_lexicons()[0] if is_si_target else None
-    out_texts = translate_lines_hybrid([b["text"] for b in parsed], src_nllb, tgt_nllb, preserve_english_terms=is_si_target, si_freq=si_freq)
+    out_texts = translate_lines_hybrid(raw_lines, src_nllb, tgt_nllb, preserve_english_terms=is_si_target, si_freq=si_freq)
 
     out_blocks = []
     clean_lang = "Sinhala" if tgt_nllb == "sin_Sinh" else ("Tamil" if tgt_nllb == "tam_Taml" else "English")
-    for idx, (blk, txt_tr) in enumerate(zip(parsed, out_texts), 1):
-        clean_t = sanitize_caption_text(txt_tr, clean_lang) or blk["text"]
+    for idx, (blk, src_txt, txt_tr) in enumerate(zip(parsed, raw_lines, out_texts), 1):
+        clean_t = sanitize_caption_text(txt_tr, clean_lang) or src_txt or blk["text"]
         out_blocks.append(f"{idx}\n{blk['timeRange']}\n{clean_t}")
 
     return {"success": True, "srt": "\n\n".join(out_blocks), "blocks": len(out_blocks)}
