@@ -66,45 +66,123 @@ window.toggleLandingFaq = function (idx) {
 window.getTimeOfDayPhase = function () {
   let pref = 'auto';
   try { pref = localStorage.getItem('capzone_theme_pref') || 'auto'; } catch (_) {}
-  if (pref === 'morning' || pref === 'sunny' || pref === 'night') return { phase: pref, pref };
-  const hr = new Date().getHours();
+  if (pref === 'sunny') pref = 'afternoon';
+  if (pref === 'morning' || pref === 'afternoon' || pref === 'evening' || pref === 'night') return { phase: pref, pref };
+  const d = new Date(), hr = d.getHours(), mn = d.getMinutes();
   if (hr >= 5 && hr < 12) return { phase: 'morning', pref: 'auto' };
-  if (hr >= 12 && hr < 17) return { phase: 'sunny', pref: 'auto' };
+  if (hr >= 12 && (hr < 16 || (hr === 16 && mn < 30))) return { phase: 'afternoon', pref: 'auto' };
+  if ((hr === 16 && mn >= 30) || hr === 17 || (hr === 18 && mn < 45)) return { phase: 'evening', pref: 'auto' };
   return { phase: 'night', pref: 'auto' };
+};
+
+window.applyWeatherSkyScene = function (phase) {
+  const scenes = {
+    morning: {
+      stops: ['#3b6998', '#68b4db', '#cbe6f4', '#fef2d6'],
+      halo: ['#fffbeb', '#fde68a', '0.85', '0.35'],
+      orb: { cx: '635', cy: '142', r: '22', fill: '#fffdf2' },
+      starsOpacity: '0.18',
+      cloudsOpacity: '0.52',
+      mtnBack: '#5a6e82',
+      mtnLit: '#b6cadc',
+      valley: '#2b3b4e',
+      valleyFront: '#1a2736'
+    },
+    afternoon: {
+      stops: ['#0d75d8', '#3fbcf3', '#a6e4fd', '#e6f8ff'],
+      halo: ['#ffffff', '#fde047', '0.95', '0.45'],
+      orb: { cx: '585', cy: '44', r: '25', fill: '#fffbeb' },
+      starsOpacity: '0',
+      cloudsOpacity: '0.72',
+      mtnBack: '#7e6a54',
+      mtnLit: '#d9ad73',
+      valley: '#4a8526',
+      valleyFront: '#386c1a'
+    },
+    evening: {
+      stops: ['#4e72a4', '#d99e63', '#f4c57b', '#ffe6b3'],
+      halo: ['#fff7ed', '#f59e0b', '0.92', '0.42'],
+      orb: { cx: '568', cy: '132', r: '24', fill: '#fff3c4' },
+      starsOpacity: '0.08',
+      cloudsOpacity: '0.48',
+      mtnBack: '#6d5736',
+      mtnLit: '#d89b48',
+      valley: '#4a3d18',
+      valleyFront: '#2f250c'
+    },
+    night: {
+      stops: ['#040b24', '#0b1c48', '#2a2248', '#7c3e45'],
+      halo: ['#e0f2fe', '#38bdf8', '0.78', '0.25'],
+      orb: { cx: '650', cy: '48', r: '18', fill: '#f8fafc' },
+      starsOpacity: '0.92',
+      cloudsOpacity: '0.18',
+      mtnBack: '#17254a',
+      mtnLit: '#36518b',
+      valley: '#071433',
+      valleyFront: '#040b1d'
+    }
+  };
+  const sc = scenes[phase] || scenes.night;
+  const setAttr = (id, k, v) => { const el = document.getElementById(id); if (el) el.setAttribute(k, v); };
+  setAttr('wSkyStop1', 'stop-color', sc.stops[0]);
+  setAttr('wSkyStop2', 'stop-color', sc.stops[1]);
+  setAttr('wSkyStop3', 'stop-color', sc.stops[2]);
+  setAttr('wSkyStop4', 'stop-color', sc.stops[3]);
+  setAttr('wHaloStop1', 'stop-color', sc.halo[0]);
+  setAttr('wHaloStop1', 'stop-opacity', sc.halo[2]);
+  setAttr('wHaloStop2', 'stop-color', sc.halo[1]);
+  setAttr('wHaloStop2', 'stop-opacity', sc.halo[3]);
+  setAttr('wSunHalo', 'cx', sc.orb.cx);
+  setAttr('wSunHalo', 'cy', sc.orb.cy);
+  setAttr('wSunMoonOrb', 'cx', sc.orb.cx);
+  setAttr('wSunMoonOrb', 'cy', sc.orb.cy);
+  setAttr('wSunMoonOrb', 'r', sc.orb.r);
+  setAttr('wSunMoonOrb', 'fill', sc.orb.fill);
+  setAttr('wStarsGroup', 'opacity', sc.starsOpacity);
+  setAttr('wCloudsGroup', 'opacity', sc.cloudsOpacity);
+  setAttr('wMtnBack', 'fill', sc.mtnBack);
+  setAttr('wMtnBackLit', 'fill', sc.mtnLit);
+  setAttr('wMtnBackPeak2', 'fill', sc.mtnLit);
+  setAttr('wValley', 'fill', sc.valley);
+  setAttr('wValleyFront', 'fill', sc.valleyFront);
 };
 
 window.applyTimeOfDayTheme = function () {
   const { phase, pref } = window.getTimeOfDayPhase();
   document.documentElement.setAttribute('data-cz-daytime', phase);
   const mt = document.getElementById('metaThemeColor');
-  if (mt) mt.setAttribute('content', phase === 'night' ? '#040b1c' : (phase === 'sunny' ? '#d97706' : '#0284c7'));
+  const tcMap = { morning: '#3b6998', afternoon: '#0284c7', evening: '#d97706', night: '#040b24' };
+  if (mt) mt.setAttribute('content', tcMap[phase] || '#040b24');
 
+  window.applyWeatherSkyScene(phase);
+
+  const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const iconEl = document.getElementById('headerDayTimeIcon');
   const lblEl = document.getElementById('headerDayTimeLabel');
   const heroBadge = document.getElementById('homeDayTimeBadge');
-  const sunBurst = document.getElementById('heroSunBurst');
   const headerBtn = document.getElementById('headerDayTimeBtn');
 
   const meta = {
-    morning: { icon: '🌅', tag: 'Morning', greet: 'සුභ උදෑසනක්! · Morning', btnCls: 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900' },
-    sunny: { icon: '☀️', tag: 'Sunny Day', greet: 'සුභ දහවලක්! · Sunny Peak', btnCls: 'bg-yellow-50 hover:bg-yellow-100 border-amber-300 text-amber-900 shadow-xs' },
-    night: { icon: '🌙', tag: 'Night', greet: 'සුභ රාත්‍රියක්! · Night UI', btnCls: 'bg-slate-800/90 hover:bg-slate-700 border-sky-400/35 text-sky-100' }
+    morning: { icon: '🌅', tag: 'Morning', greet: 'Morning · සුභ උදෑසනක්!', btnCls: 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-900' },
+    afternoon: { icon: '☀️', tag: 'Afternoon', greet: 'Afternoon · සුභ දහවලක්!', btnCls: 'bg-yellow-50 hover:bg-yellow-100 border-amber-300 text-amber-900 shadow-xs' },
+    evening: { icon: '🌇', tag: 'Evening', greet: 'Evening · සුභ සැන්දෑවක්!', btnCls: 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900' },
+    night: { icon: '🌙', tag: 'Night', greet: 'Night · සුභ රාත්‍රියක්!', btnCls: 'bg-slate-800/90 hover:bg-slate-700 border-sky-400/35 text-sky-100' }
   }[phase] || { icon: '☀️', tag: 'Day', greet: 'Ready to create', btnCls: 'bg-sky-50 border-sky-200 text-sky-900' };
 
   if (iconEl) iconEl.textContent = meta.icon;
   if (lblEl) lblEl.textContent = (pref === 'auto' ? 'Auto · ' : '') + meta.tag;
   if (headerBtn) headerBtn.className = `inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-[11px] font-extrabold transition-colors cursor-pointer ${meta.btnCls}`;
-  if (sunBurst) sunBurst.classList.toggle('hidden', phase !== 'sunny');
   if (heroBadge) {
     const uName = (window.currentUserData && window.currentUserData.name) || localStorage.getItem('capzone_user_name') || 'Creator';
-    heroBadge.innerHTML = `<span>${meta.icon}</span><span>${meta.greet} · <span id="dashWelcomeName">${escapeHtml(uName.split(' ')[0])}</span></span>`;
+    heroBadge.innerHTML = `<span>${meta.icon}</span><span>${escapeHtml(nowStr)} · ${meta.greet} · <span id="dashWelcomeName">${escapeHtml(uName.split(' ')[0])}</span></span>`;
   }
 };
 
 window.cycleTimeTheme = function () {
-  const order = ['auto', 'morning', 'sunny', 'night'];
+  const order = ['auto', 'morning', 'afternoon', 'evening', 'night'];
   let cur = 'auto';
   try { cur = localStorage.getItem('capzone_theme_pref') || 'auto'; } catch (_) {}
+  if (cur === 'sunny') cur = 'afternoon';
   const next = order[(order.indexOf(cur) + 1) % order.length];
   try { localStorage.setItem('capzone_theme_pref', next); } catch (_) {}
   window.applyTimeOfDayTheme();

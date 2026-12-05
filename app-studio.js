@@ -3423,7 +3423,7 @@ window.handleGeminiErrorCode = function(errData) {
 
       if (!filtered || filtered.length === 0) {
         container.innerHTML = `
-          <div class="col-span-full flex flex-col items-center justify-center py-8 rounded-2xl bg-slate-50 border border-dashed border-blue-200 w-full">
+          <div class="w-full flex flex-col items-center justify-center py-8 rounded-2xl bg-slate-50 border border-dashed border-blue-200">
             <div class="w-12 h-12 bg-blue-100 rounded-2xl flex items-center justify-center mb-2.5 text-blue-600">
               <i data-lucide="folder-open" class="w-6 h-6"></i>
             </div>
@@ -3481,7 +3481,7 @@ window.handleGeminiErrorCode = function(errData) {
         }
 
         htmlOut += `
-          <div class="w-full group relative p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-2.5 shadow-xs" onclick="window.openProjectDetailsModal('${esc(p.id)}')">
+          <div class="cz-history-card shrink-0 snap-start group relative p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-2.5 shadow-xs" onclick="window.openProjectDetailsModal('${esc(p.id)}')">
             <div class="flex items-center gap-3 min-w-0 flex-1">
               ${thumbnailHtml}
               <div class="flex-1 min-w-0 flex flex-col justify-center">

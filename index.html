@@ -98,17 +98,20 @@
     };
 
     var _czGetAutoDayPhase = function() {
-      var hr = new Date().getHours();
+      var d = new Date(), hr = d.getHours(), mn = d.getMinutes();
       if (hr >= 5 && hr < 12) return 'morning';
-      if (hr >= 12 && hr < 17) return 'sunny';
+      if (hr >= 12 && (hr < 16 || (hr === 16 && mn < 30))) return 'afternoon';
+      if ((hr === 16 && mn >= 30) || hr === 17 || (hr === 18 && mn < 45)) return 'evening';
       return 'night';
     };
     try {
       var _pref = localStorage.getItem('capzone_theme_pref') || 'auto';
-      var _phase = (_pref === 'morning' || _pref === 'sunny' || _pref === 'night') ? _pref : _czGetAutoDayPhase();
+      if (_pref === 'sunny') _pref = 'afternoon';
+      var _phase = (_pref === 'morning' || _pref === 'afternoon' || _pref === 'evening' || _pref === 'night') ? _pref : _czGetAutoDayPhase();
       document.documentElement.setAttribute('data-cz-daytime', _phase);
       var _mt = document.getElementById('metaThemeColor');
-      if (_mt) _mt.setAttribute('content', _phase === 'night' ? '#040b1c' : (_phase === 'sunny' ? '#0ea5e9' : '#0284c7'));
+      var _tcMap = { morning: '#3b6998', afternoon: '#0284c7', evening: '#d97706', night: '#040b24' };
+      if (_mt) _mt.setAttribute('content', _tcMap[_phase] || '#040b24');
     } catch(e) {}
     window.currentUserEmail = (localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
     if (window.currentUserEmail && window.currentUserEmail.includes('@') && window.currentUserEmail !== 'creator@capzone.top') {
@@ -232,7 +235,7 @@
       100% { background-position: 0% 50%; }
     }
 
-    /* Time-of-Day Dynamic Horizon Line */
+    /* Time-of-Day Weather Horizon Line (Morning / Afternoon / Evening / Night) */
     .cz-sky-horizon-line {
       height: 4px;
       width: 100%;
@@ -242,147 +245,196 @@
     }
     html[data-cz-daytime="morning"] .cz-sky-horizon-line {
       height: 4px;
-      background: linear-gradient(90deg, #fb923c, #fde047, #38bdf8, #fbbf24);
+      background: linear-gradient(90deg, #7cc6eb, #fde68a, #fb923c, #7cc6eb);
       background-size: 220% 100%;
       animation: czSunBeamMove 7s ease infinite;
     }
-    html[data-cz-daytime="sunny"] .cz-sky-horizon-line {
+    html[data-cz-daytime="afternoon"] .cz-sky-horizon-line {
       height: 5px;
-      background: linear-gradient(90deg, #ea580c, #f59e0b, #fde047, #fef08a, #f59e0b, #ea580c);
+      background: linear-gradient(90deg, #0284c7, #fde047, #ffffff, #fbbf24, #0ea5e9);
       background-size: 240% 100%;
       animation: czSunBeamMove 4s linear infinite;
       box-shadow: 0 2px 18px rgba(251, 191, 36, 0.78);
     }
+    html[data-cz-daytime="evening"] .cz-sky-horizon-line {
+      height: 5px;
+      background: linear-gradient(90deg, #5b85b7, #f59e0b, #fb7185, #fde047, #5b85b7);
+      background-size: 240% 100%;
+      animation: czSunBeamMove 5s ease infinite;
+      box-shadow: 0 2px 16px rgba(245, 158, 11, 0.65);
+    }
     html[data-cz-daytime="night"] .cz-sky-horizon-line {
       height: 3px;
-      background: linear-gradient(90deg, #0f172a, #1d4ed8, #38bdf8, #6366f1, #0f172a);
+      background: linear-gradient(90deg, #040b24, #1d4ed8, #38bdf8, #818cf8, #040b24);
       background-size: 220% 100%;
       animation: czSunBeamMove 9s ease infinite;
       box-shadow: 0 2px 14px rgba(56, 189, 248, 0.45);
     }
 
-    /* Dashboard Time-of-Day Surfaces: Morning / Sunny High-Sun / Night */
+    /* Dashboard Time-of-Day Weather App Atmospheric Surfaces */
+    #dashWeatherStars { display: none; }
+    html[data-cz-daytime="night"] #dashWeatherStars { display: block; }
+
     html[data-cz-daytime="morning"] #dashboardShell {
-      background: linear-gradient(180deg, #fff7ed 0%, #f0f9ff 36%, #e0f2fe 100%) !important;
+      background: linear-gradient(180deg, #d8effc 0%, #eff8ff 24%, #fef7e8 100%) !important;
       color: #0f172a;
     }
-    html[data-cz-daytime="morning"] #homeHeroCard {
-      background: linear-gradient(135deg, #0369a1 0%, #0284c7 58%, #f59e0b 115%) !important;
-    }
-    html[data-cz-daytime="sunny"] #dashboardShell {
-      background: linear-gradient(180deg, #fefce8 0%, #fffbeb 22%, #f0f9ff 100%) !important;
+    html[data-cz-daytime="afternoon"] #dashboardShell {
+      background: linear-gradient(180deg, #cfefff 0%, #f0f9ff 30%, #f7fce8 100%) !important;
       color: #0f172a;
     }
-    html[data-cz-daytime="sunny"] #dashTopHeader {
-      background: rgba(255, 253, 242, 0.96) !important;
+    html[data-cz-daytime="evening"] #dashboardShell {
+      background: linear-gradient(180deg, #fde8cc 0%, #fff4e4 32%, #f1f5f9 100%) !important;
+      color: #0f172a;
+    }
+    html[data-cz-daytime="evening"] #dashTopHeader {
+      background: rgba(255, 249, 240, 0.96) !important;
       border-bottom-color: rgba(245, 158, 11, 0.35) !important;
     }
-    html[data-cz-daytime="sunny"] #homeHeroCard {
-      background: linear-gradient(135deg, #d97706 0%, #0284c7 52%, #0ea5e9 100%) !important;
-      box-shadow: 0 20px 50px -12px rgba(245, 158, 11, 0.42) !important;
+    html[data-cz-daytime="afternoon"] #dashTopHeader {
+      background: rgba(246, 252, 255, 0.96) !important;
+      border-bottom-color: rgba(14, 165, 233, 0.28) !important;
     }
-    html[data-cz-daytime="sunny"] #sunnyRayLine { display: block !important; }
+    html[data-cz-daytime="afternoon"] #sunnyRayLine,
+    html[data-cz-daytime="evening"] #sunnyRayLine { display: block !important; }
+
+    /* COMPLETE BULLETPROOF NIGHT MODE (Covers Home, Profile, Captions, Translate, Savers, Converter, BG Remover, Modals) */
     html[data-cz-daytime="night"] body {
       background: #040b1c !important;
       color: #f8fafc !important;
     }
     html[data-cz-daytime="night"] #dashboardShell {
-      background: radial-gradient(circle at 20% 10%, rgba(14, 165, 233, 0.14) 0%, transparent 45%),
-                  linear-gradient(180deg, #040b1c 0%, #07132c 60%, #030917 100%) !important;
+      background: radial-gradient(circle at 75% 8%, rgba(56, 189, 248, 0.16) 0%, transparent 42%),
+                  radial-gradient(circle at 20% 25%, rgba(99, 102, 241, 0.14) 0%, transparent 45%),
+                  linear-gradient(180deg, #040b22 0%, #07132c 60%, #030917 100%) !important;
       color: #f1f5f9 !important;
     }
     html[data-cz-daytime="night"] #dashTopHeader {
-      background: rgba(6, 16, 40, 0.94) !important;
-      border-bottom-color: rgba(56, 189, 248, 0.2) !important;
+      background: rgba(6, 16, 40, 0.95) !important;
+      border-bottom-color: rgba(56, 189, 248, 0.22) !important;
     }
     html[data-cz-daytime="night"] #homeHeroCard {
-      background: linear-gradient(145deg, #020817 0%, #0b2454 55%, #074173 100%) !important;
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      box-shadow: 0 22px 55px -12px rgba(2, 132, 199, 0.35) !important;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      box-shadow: 0 22px 55px -12px rgba(2, 132, 199, 0.32) !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell .bg-white,
-    html[data-cz-daytime="night"] #dashboardShell .bg-slate-50,
-    html[data-cz-daytime="night"] #dashboardShell .bg-slate-50\/70,
-    html[data-cz-daytime="night"] #dashboardShell .bg-blue-50,
-    html[data-cz-daytime="night"] #dashboardShell .bg-blue-50\/70,
-    html[data-cz-daytime="night"] #dashboardShell .bg-sky-50\/70,
-    html[data-cz-daytime="night"] #dashboardShell .bg-cyan-50\/70,
-    html[data-cz-daytime="night"] #dashboardShell .from-blue-50,
-    html[data-cz-daytime="night"] #dashboardShell .from-amber-50,
-    html[data-cz-daytime="night"] #dashboardShell .from-emerald-50 {
+    html[data-cz-daytime="night"] #homeHeroCard .cz-hero-primary-btn {
+      background: #ffffff !important;
+      background-color: #ffffff !important;
+      color: #1d4ed8 !important;
+    }
+
+    /* Night Surface Overrides across ALL sub-views & modals */
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal, #customDialogModal) :is(
+      .bg-white, [class*="bg-white/"],
+      .bg-slate-50, [class*="bg-slate-50/"],
+      .bg-blue-50, [class*="bg-blue-50/"],
+      .bg-sky-50, [class*="bg-sky-50/"],
+      .bg-cyan-50, [class*="bg-cyan-50/"],
+      .bg-indigo-50, [class*="bg-indigo-50/"],
+      .bg-purple-50, [class*="bg-purple-50/"],
+      .bg-emerald-50, [class*="bg-emerald-50/"],
+      .bg-amber-50, [class*="bg-amber-50/"],
+      .bg-red-50, [class*="bg-red-50/"],
+      .bg-pink-50, [class*="bg-pink-50/"],
+      [class*="from-slate-50"], [class*="from-blue-50"], [class*="from-sky-50"], [class*="from-sky-100"],
+      [class*="from-emerald-50"], [class*="from-amber-50"], [class*="from-rose-50"],
+      [class*="from-red-50"], [class*="from-pink-50"], [class*="from-indigo-50"],
+      [class*="hover:bg-"][class*="-50"]:hover
+    ):not(.cz-hero-primary-btn):not(.bg-clip-text) {
       background: rgba(11, 25, 56, 0.94) !important;
+      background-image: none !important;
       background-color: rgba(11, 25, 56, 0.94) !important;
-      border-color: rgba(56, 189, 248, 0.22) !important;
+      border-color: rgba(56, 189, 248, 0.24) !important;
       color: #f1f5f9 !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell .text-slate-900,
-    html[data-cz-daytime="night"] #dashboardShell .text-slate-800,
-    html[data-cz-daytime="night"] #dashboardShell .text-blue-900,
-    html[data-cz-daytime="night"] #dashboardShell .text-amber-950,
-    html[data-cz-daytime="night"] #dashboardShell .text-emerald-900 {
-      color: #f8fafc !important;
+    /* Subtle white-transparent overlays on dark cards keep transparency cleanly */
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.bg-white\/5, .bg-white\/10, .bg-white\/15, .bg-white\/20, .bg-white\/25) {
+      background: rgba(255, 255, 255, 0.14) !important;
+      background-color: rgba(255, 255, 255, 0.14) !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell .text-slate-600,
-    html[data-cz-daytime="night"] #dashboardShell .text-slate-500,
-    html[data-cz-daytime="night"] #dashboardShell .text-slate-700,
-    html[data-cz-daytime="night"] #dashboardShell .text-amber-800,
-    html[data-cz-daytime="night"] #dashboardShell .text-emerald-800 {
-      color: #cbd5e1 !important;
+
+    /* Crisp Night Pill / Badge & Subtle Button Colors */
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) .bg-slate-100,
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) .bg-slate-200 {
+      background: rgba(30, 41, 59, 0.94) !important;
+      background-color: rgba(30, 41, 59, 0.94) !important;
+      border-color: rgba(148, 163, 184, 0.34) !important;
+      color: #f1f5f9 !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell .text-blue-700,
-    html[data-cz-daytime="night"] #dashboardShell .text-sky-700,
-    html[data-cz-daytime="night"] #dashboardShell .text-cyan-700 {
-      color: #7dd3fc !important;
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.bg-blue-100, .bg-indigo-100, .bg-sky-100) {
+      background: rgba(14, 74, 118, 0.9) !important;
+      background-color: rgba(14, 74, 118, 0.9) !important;
+      border-color: rgba(56, 189, 248, 0.42) !important;
+      color: #e0f2fe !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell .bg-slate-100 {
-      background-color: rgba(30, 41, 59, 0.92) !important;
-      border-color: rgba(148, 163, 184, 0.3) !important;
-      color: #e2e8f0 !important;
-    }
-    html[data-cz-daytime="night"] #dashboardShell .bg-blue-100 {
-      background-color: rgba(12, 74, 110, 0.85) !important;
-      border-color: rgba(56, 189, 248, 0.35) !important;
-      color: #bae6fd !important;
-    }
-    html[data-cz-daytime="night"] #dashboardShell .text-blue-800 {
-      color: #bae6fd !important;
-    }
-    html[data-cz-daytime="night"] #dashboardShell .bg-emerald-100 {
-      background-color: rgba(6, 78, 59, 0.9) !important;
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.bg-emerald-100, .bg-emerald-200, .bg-teal-100) {
+      background: rgba(6, 78, 59, 0.92) !important;
+      background-color: rgba(6, 78, 59, 0.92) !important;
       border-color: rgba(52, 211, 153, 0.45) !important;
       color: #6ee7b7 !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell .bg-emerald-100 .text-emerald-800,
-    html[data-cz-daytime="night"] #dashboardShell .text-emerald-800.bg-emerald-100 {
-      color: #6ee7b7 !important;
-    }
-    html[data-cz-daytime="night"] #dashboardShell .bg-amber-100 {
-      background-color: rgba(120, 53, 15, 0.88) !important;
-      border-color: rgba(251, 191, 36, 0.45) !important;
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.bg-amber-100, .bg-amber-200\/70) {
+      background: rgba(120, 53, 15, 0.92) !important;
+      background-color: rgba(120, 53, 15, 0.92) !important;
+      border-color: rgba(251, 191, 36, 0.5) !important;
       color: #fde68a !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell .bg-amber-100.text-amber-800 {
-      color: #fde68a !important;
-    }
-    html[data-cz-daytime="night"] #dashboardShell .bg-red-100 {
-      background-color: rgba(127, 29, 29, 0.88) !important;
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.bg-red-100, .bg-pink-100) {
+      background: rgba(127, 29, 29, 0.9) !important;
+      background-color: rgba(127, 29, 29, 0.9) !important;
       border-color: rgba(248, 113, 113, 0.45) !important;
       color: #fecaca !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell .border-slate-200,
-    html[data-cz-daytime="night"] #dashboardShell .border-blue-100 {
-      border-color: rgba(56, 189, 248, 0.22) !important;
+
+    /* Night Readable Text Colors (Preserves solid Amber/Yellow buttons cleanly!) */
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal, #customDialogModal) :is(
+      .text-slate-900, .text-slate-800, .text-blue-900, .text-amber-950, .text-emerald-900, .text-sky-900
+    ):not(.bg-amber-500):not(.bg-amber-400):not(#btnFormatUnicode *) {
+      color: #f8fafc !important;
     }
-    html[data-cz-daytime="night"] #dashboardShell input,
-    html[data-cz-daytime="night"] #dashboardShell select,
-    html[data-cz-daytime="night"] #dashboardShell textarea {
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal, #customDialogModal) :is(
+      .text-slate-700, .text-slate-600, .text-slate-500, .text-slate-400
+    ) {
+      color: #cbd5e1 !important;
+    }
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.text-blue-800, .text-blue-700, .text-blue-600, .text-indigo-700, .text-sky-700, .text-cyan-700) {
+      color: #7dd3fc !important;
+    }
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.text-emerald-800, .text-emerald-700, .text-emerald-600, .text-teal-700) {
+      color: #6ee7b7 !important;
+    }
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.text-amber-800, .text-amber-700, .text-amber-600) {
+      color: #fde68a !important;
+    }
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(.text-red-700, .text-red-600) {
+      color: #fda4af !important;
+    }
+    /* Ensure active Format Amber/Blue button text stays ultra crisp */
+    html[data-cz-daytime="night"] #btnFormatUnicode.bg-amber-500,
+    html[data-cz-daytime="night"] #btnFormatUnicode.bg-amber-500 span,
+    html[data-cz-daytime="night"] #btnFormatLegacy.bg-amber-500,
+    html[data-cz-daytime="night"] #btnFormatLegacy.bg-amber-500 span,
+    html[data-cz-daytime="night"] #btnFormatEnglish.bg-amber-500,
+    html[data-cz-daytime="night"] #btnFormatEnglish.bg-amber-500 span {
+      background-color: #f59e0b !important;
+      color: #020617 !important;
+    }
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(
+      [class*="border-slate-"], [class*="border-blue-1"], [class*="border-blue-2"],
+      [class*="border-red-1"], [class*="border-red-2"], [class*="border-pink-"],
+      [class*="border-amber-1"], [class*="border-amber-2"], [class*="border-emerald-"],
+      [class*="border-indigo-"], [class*="border-cyan-"], [class*="border-sky-"]
+    ) {
+      border-color: rgba(56, 189, 248, 0.25) !important;
+    }
+    html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(input, select, textarea) {
       background-color: #071329 !important;
       color: #f8fafc !important;
-      border-color: rgba(56, 189, 248, 0.3) !important;
+      border-color: rgba(56, 189, 248, 0.35) !important;
     }
     html[data-cz-daytime="night"] #dashboardShell .studio-tool-card:not(:first-child) {
       background: linear-gradient(155deg, rgba(13, 31, 68, 0.96) 0%, rgba(8, 22, 49, 0.98) 100%) !important;
-      border-color: rgba(56, 189, 248, 0.24) !important;
+      border-color: rgba(56, 189, 248, 0.26) !important;
       color: #f8fafc !important;
     }
     html[data-cz-daytime="night"] #dashboardShell .cz-tabbar {
@@ -462,13 +514,13 @@
     }
     @media (min-width: 1024px) { .cz-tabbar { display: none !important; } }
 
-    #studioCardsGrid .studio-tool-card {
-      flex: 0 0 76vw;
-      max-width: 295px;
+    #recentProjectsContainer .cz-history-card {
+      flex: 0 0 82vw;
+      max-width: 310px;
       scroll-snap-align: start;
     }
     @media (min-width: 640px) {
-      #studioCardsGrid .studio-tool-card { flex: 0 0 280px; max-width: 280px; }
+      #recentProjectsContainer .cz-history-card { flex: 0 0 305px; max-width: 305px; }
     }
 
     /* Dedicated Mobile Application Shell (< 768px) */
@@ -1062,9 +1114,22 @@
   </div>
 
   <!-- ========================================================= -->
-  <!-- 🚀 2. DASHBOARD WORKSPACE SHELL (TIME-ADAPTIVE & MOBILE APP) -->
+  <!-- 🚀 2. DASHBOARD WORKSPACE SHELL (WEATHER SKY & MOBILE APP)  -->
   <!-- ========================================================= -->
-  <div id="dashboardShell" class="hidden min-h-screen bg-[#f0f7ff] text-slate-900 transition-colors duration-300">
+  <div id="dashboardShell" class="hidden relative min-h-screen bg-[#f0f7ff] text-slate-900 transition-colors duration-300">
+
+    <!-- Nighttime Ambient Twinkling Starfield -->
+    <div id="dashWeatherStars" class="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none" aria-hidden="true">
+      <span class="cz-star" style="top:8%;left:12%;animation-delay:0s"></span>
+      <span class="cz-star" style="top:15%;left:76%;animation-delay:.6s"></span>
+      <span class="cz-star" style="top:24%;left:42%;animation-delay:1.2s"></span>
+      <span class="cz-star" style="top:19%;left:88%;animation-delay:.3s"></span>
+      <span class="cz-star" style="top:32%;left:18%;animation-delay:1.7s"></span>
+      <span class="cz-star" style="top:12%;left:57%;animation-delay:.9s"></span>
+      <span class="cz-star" style="top:29%;left:68%;animation-delay:2.0s"></span>
+      <span class="cz-star" style="top:42%;left:82%;animation-delay:1.4s"></span>
+      <span class="cz-star" style="top:37%;left:7%;animation-delay:.5s"></span>
+    </div>
 
     <!-- Sticky App Header + Time-of-Day Sunlight / Moon Horizon Line -->
     <header id="dashTopHeader" class="sticky top-0 z-40 w-full bg-white/95 border-b border-blue-100 shadow-xs transition-colors duration-300">
@@ -1144,24 +1209,68 @@
           </button>
         </div>
 
-        <!-- Time-Adaptive Studio Hero Banner -->
-        <div id="homeHeroCard" class="relative rounded-[24px] sm:rounded-[32px] p-5 sm:p-8 bg-gradient-to-br from-[#06183b] via-[#0d3b8c] to-[#0284c7] text-white shadow-xl overflow-hidden">
-          <div id="heroSunBurst" class="hidden pointer-events-none absolute -top-12 -right-12 w-48 h-48 rounded-full bg-gradient-to-br from-yellow-300/40 via-amber-400/20 to-transparent blur-2xl"></div>
+        <!-- Weather-App Scenic Sky Hero Banner (Morning / Afternoon / Evening / Night Artwork) -->
+        <div id="homeHeroCard" class="relative z-10 rounded-[24px] sm:rounded-[32px] p-5 sm:p-8 text-white shadow-xl overflow-hidden bg-[#06183b]">
+          <!-- Dynamic Weather Sky & Mountains SVG Illustration -->
+          <svg id="weatherSkyCanvas" viewBox="0 0 800 240" preserveAspectRatio="xMidYMid slice" class="pointer-events-none absolute inset-0 w-full h-full z-0" aria-hidden="true">
+            <defs>
+              <linearGradient id="weatherSkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop id="wSkyStop1" offset="0%" stop-color="#040b24"/>
+                <stop id="wSkyStop2" offset="52%" stop-color="#0b1c48"/>
+                <stop id="wSkyStop3" offset="85%" stop-color="#2c244c"/>
+                <stop id="wSkyStop4" offset="100%" stop-color="#7c3e45"/>
+              </linearGradient>
+              <radialGradient id="wSunHaloGrad" cx="50%" cy="50%" r="50%">
+                <stop id="wHaloStop1" offset="0%" stop-color="#e0f2fe" stop-opacity="0.75"/>
+                <stop id="wHaloStop2" offset="50%" stop-color="#38bdf8" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="800" height="240" fill="url(#weatherSkyGrad)"/>
+            <!-- Twinkling Stars (Visible at Night & faintly at Dawn) -->
+            <g id="wStarsGroup" fill="#ffffff" opacity="0.9">
+              <circle cx="80" cy="28" r="1.4"/><circle cx="145" cy="52" r="1.1"/><circle cx="210" cy="22" r="1.6"/>
+              <circle cx="290" cy="46" r="1.2"/><circle cx="355" cy="18" r="1.5"/><circle cx="430" cy="40" r="1.3"/>
+              <circle cx="495" cy="26" r="1.7"/><circle cx="560" cy="55" r="1.1"/><circle cx="690" cy="28" r="1.6"/>
+              <circle cx="745" cy="60" r="1.2"/><circle cx="520" cy="78" r="1.0"/><circle cx="610" cy="30" r="1.4"/>
+              <circle cx="385" cy="70" r="1.0"/><circle cx="120" cy="84" r="1.1"/><circle cx="765" cy="22" r="1.5"/>
+            </g>
+            <!-- Soft Weather Cloud Streaks -->
+            <g id="wCloudsGroup" fill="#ffffff" opacity="0.18">
+              <rect x="330" y="54" width="120" height="7" rx="3.5"/>
+              <rect x="360" y="66" width="76" height="5" rx="2.5"/>
+              <rect x="520" y="42" width="140" height="7" rx="3.5"/>
+              <rect x="610" y="76" width="96" height="6" rx="3"/>
+            </g>
+            <!-- Moving Celestial Sun / Moon Glow -->
+            <circle id="wSunHalo" cx="650" cy="52" r="64" fill="url(#wSunHaloGrad)"/>
+            <circle id="wSunMoonOrb" cx="650" cy="52" r="18" fill="#f8fafc"/>
+            <!-- Back Layered Mountain Range -->
+            <polygon id="wMtnBack" points="330,240 480,104 600,178 690,126 800,210 800,240" fill="#17254a"/>
+            <polygon id="wMtnBackLit" points="480,104 548,146 490,185 450,145" fill="#2c4476"/>
+            <polygon id="wMtnBackPeak2" points="690,126 742,166 680,192 652,162" fill="#2c4476"/>
+            <!-- Foreground Pine / Rolling Meadow Hill -->
+            <path id="wValley" d="M0,240 L0,198 Q180,168 380,195 T800,182 L800,240 Z" fill="#06122e"/>
+            <path id="wValleyFront" d="M0,240 L0,214 Q240,184 520,210 T800,202 L800,240 Z" fill="#040b1d"/>
+          </svg>
+          <!-- Subtle Scrim Ensuring Sharp White Text Contrast Over Scenic Illustration -->
+          <div class="pointer-events-none absolute inset-0 z-[1]" style="background: linear-gradient(95deg, rgba(4,12,32,0.68) 0%, rgba(4,12,32,0.44) 55%, rgba(4,12,32,0.14) 100%);"></div>
+
           <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div class="space-y-2.5 max-w-xl">
               <div class="flex flex-wrap items-center gap-2">
-                <div id="homeDayTimeBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold text-sky-100">
-                  <span>✨</span>
+                <div id="homeDayTimeBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold text-white shadow-xs">
+                  <span>🌙</span>
                   <span>Hi, <span id="dashWelcomeName">Creator</span>!</span>
                 </div>
                 <span id="homeSavedKeyPill" onclick="window.switchView('view-profile')" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100 text-[11px] font-bold cursor-pointer">
                   Checking API Key...
                 </span>
               </div>
-              <h1 class="text-xl sm:text-4xl font-black tracking-tight leading-tight">
+              <h1 class="text-xl sm:text-4xl font-black tracking-tight leading-tight text-white drop-shadow-sm">
                 What will you <span class="text-yellow-300">subtitle</span> today?
               </h1>
-              <p class="hidden sm:block text-xs sm:text-sm text-blue-100/90 leading-relaxed">
+              <p class="hidden sm:block text-xs sm:text-sm text-sky-100/95 leading-relaxed drop-shadow-xs">
                 සිංහල හා ඉංග්‍රීසි කතාබස් වේගවත්ව, නිවැරදි සිංහල හෝඩියෙන් හා Messenger ශෛලියෙන් SRT බවට හරවන්න.
               </p>
             </div>
@@ -1169,34 +1278,24 @@
             <!-- Quick Mobile & Desktop Action Row -->
             <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 shrink-0">
               <button type="button" onclick="window.switchView('view-captions')"
-                class="px-4 py-3 rounded-2xl bg-white text-blue-700 hover:bg-sky-50 font-black text-xs shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer">
+                class="cz-hero-primary-btn px-4 py-3 rounded-2xl bg-white text-blue-700 hover:bg-sky-50 font-black text-xs shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer">
                 <span>🎙️</span><span>Auto Captions</span>
               </button>
               <button type="button" onclick="window.switchView('view-translate')"
-                class="px-4 py-3 rounded-2xl bg-sky-400/25 hover:bg-sky-400/35 border border-sky-200/35 text-white font-black text-xs flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer">
+                class="px-4 py-3 rounded-2xl bg-slate-900/55 hover:bg-slate-900/75 border border-white/30 text-white font-black text-xs flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer">
                 <span>🌐</span><span>SRT Translate</span>
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Horizontal Swipeable Studio Deck Header (Zero Category Filters / Zero Search Bar) -->
-        <div class="space-y-2.5">
+        <!-- Clean Organized Studio Tools Grid (Normal Organized Grid Layout) -->
+        <div class="relative z-10 space-y-2.5">
           <div class="flex items-center justify-between px-1">
-            <div class="flex items-center gap-2">
-              <h2 class="text-sm sm:text-base font-black tracking-tight">Studio Tools</h2>
-              <span class="text-[11px] text-slate-400 font-semibold sm:hidden">Swipe &rarr;</span>
-            </div>
-            <div class="hidden md:flex items-center gap-1.5">
-              <button type="button" onclick="document.getElementById('studioCardsGrid')?.scrollBy({left: -300, behavior: 'smooth'})"
-                class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-blue-400 flex items-center justify-center text-slate-700 font-black shadow-xs cursor-pointer" aria-label="Scroll Left">&lsaquo;</button>
-              <button type="button" onclick="document.getElementById('studioCardsGrid')?.scrollBy({left: 300, behavior: 'smooth'})"
-                class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-blue-400 flex items-center justify-center text-slate-700 font-black shadow-xs cursor-pointer" aria-label="Scroll Right">&rsaquo;</button>
-            </div>
+            <h2 class="text-sm sm:text-base font-black tracking-tight">Studio Tools</h2>
           </div>
 
-          <!-- Horizontal Scrolling Studio Tool Cards (No Profile card, No Search, No Categories) -->
-          <div id="studioCardsGrid" class="flex flex-nowrap overflow-x-auto snap-x snap-mandatory gap-3.5 sm:gap-4 pb-2 hide-scrollbar scroll-smooth">
+          <div id="studioCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
 
             <!-- Card 1: Auto Captions -->
             <article onclick="window.switchView('view-captions')"
@@ -1320,27 +1419,34 @@
           </div>
         </div>
 
-        <!-- Clean Cloud Saved Projects Section (Zero Telegram mentions / Zero category filter pills) -->
-        <section id="recentProjectsSection" class="bg-white border border-blue-100 rounded-[24px] sm:rounded-[28px] p-4 sm:p-6 shadow-sm space-y-3.5">
+        <!-- Horizontal Scrolling History Strip (Saved Projects) -->
+        <section id="recentProjectsSection" class="relative z-10 bg-white border border-blue-100 rounded-[24px] sm:rounded-[28px] p-4 sm:p-6 shadow-sm space-y-3.5">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black shadow-xs shrink-0">☁️</div>
-              <div>
-                <h2 class="text-sm sm:text-lg font-black text-slate-900 leading-tight flex items-center gap-2">
+              <div class="min-w-0">
+                <h2 class="text-sm sm:text-lg font-black text-slate-900 leading-tight flex items-center gap-2 flex-wrap">
                   <span>Saved Projects</span>
                   <span id="projectCountBadge" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black">0</span>
+                  <span class="text-[10px] text-slate-400 font-semibold sm:hidden">Swipe &rarr;</span>
                 </h2>
-                <p class="text-[11px] text-slate-500">ඔබ සෑදූ Subtitles, Translations හා Media මෙහි ස්වයංක්‍රීයව Save වේ.</p>
+                <p class="text-[11px] text-slate-500 truncate">ඔබ සෑදූ Subtitles, Translations හා Media මෙහි ස්වයංක්‍රීයව Save වේ.</p>
               </div>
             </div>
-            <button type="button" onclick="window.loadAndRenderProjects && window.loadAndRenderProjects(true)"
-              class="px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs cursor-pointer shrink-0">
-              ↻ Refresh
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="document.getElementById('recentProjectsContainer')?.scrollBy({left: -300, behavior: 'smooth'})"
+                class="hidden sm:flex w-7 h-7 rounded-full bg-slate-100 hover:bg-blue-100 border border-slate-200 items-center justify-center text-slate-700 font-black text-xs cursor-pointer" aria-label="Scroll History Left">&lsaquo;</button>
+              <button type="button" onclick="document.getElementById('recentProjectsContainer')?.scrollBy({left: 300, behavior: 'smooth'})"
+                class="hidden sm:flex w-7 h-7 rounded-full bg-slate-100 hover:bg-blue-100 border border-slate-200 items-center justify-center text-slate-700 font-black text-xs cursor-pointer" aria-label="Scroll History Right">&rsaquo;</button>
+              <button type="button" onclick="window.loadAndRenderProjects && window.loadAndRenderProjects(true)"
+                class="px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs cursor-pointer shrink-0">
+                ↻ Refresh
+              </button>
+            </div>
           </div>
 
-          <div id="recentProjectsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div class="text-center py-6 text-xs text-slate-400 font-medium col-span-full">Loading your saved projects...</div>
+          <div id="recentProjectsContainer" class="flex flex-nowrap overflow-x-auto snap-x snap-mandatory gap-3.5 pb-2 hide-scrollbar scroll-smooth">
+            <div class="text-center py-6 text-xs text-slate-400 font-medium w-full">Loading your saved projects...</div>
           </div>
         </section>
 
