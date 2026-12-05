@@ -6,7 +6,10 @@ import {
   signOut
 } from "./firebase-config.js";
 
-const phpUrl = (path) => `${window.API_BASE_URL || ''}${path}`;
+const apiUrl = async (path) => {
+  if (window._capzoneApiProbePromise) { try { await window._capzoneApiProbePromise; } catch (_) {} }
+  return `${window.API_BASE_URL || ''}${path}`;
+};
 
 function formatCompactNum(n) {
   const v = Number(n || 0);
@@ -79,16 +82,17 @@ window.showLandingOrDashboard = function (isSignedIn) {
   }
 };
 
-// Ping live PHP + MariaDB backend silently to light up landing status pill
+// Ping live backend silently to light up landing status pill
 (async function checkLandingStatus() {
   try {
     const fetchFn = window.originalFetch || window.fetch;
-    const r = await fetchFn(phpUrl('/php-api/health'), { cache: 'no-store' });
+    const url = await apiUrl('/php-api/health');
+    const r = await fetchFn(url, { cache: 'no-store' });
     if (r && r.ok) {
       const j = await r.json();
       const el = document.getElementById('landingLiveStatusText');
       if (el && j && j.success) {
-        el.textContent = `All Systems Operational · PHP ${j.php ? String(j.php).split('-')[0] : '8.1'} + MariaDB Online`;
+        el.textContent = 'All Systems Operational · CapZone Cloud Online';
       }
     }
   } catch (_) {}
@@ -152,8 +156,45 @@ window.updateUserProfileUI = function (data, jobsList) {
   if (barEl) barEl.style.width = `${Math.max(reqToday > 0 ? 3 : 0, usedPct)}%`;
 
   const maskedEl = document.getElementById('profileKeyMasked');
+  const maskedVal = data.api_key_masked || '••••••••';
   if (maskedEl) {
-    maskedEl.textContent = hasKey ? `Saved Key: ${data.api_key_masked || '••••••••'}` : 'No Gemini API key saved yet';
+    maskedEl.textContent = hasKey ? `Saved for ${uEmail}: ${maskedVal}` : `No Gemini API key saved yet for ${uEmail}`;
+  }
+
+  const savedBox = document.getElementById('profileSavedKeyBox');
+  const savedEmailEl = document.getElementById('profileSavedAccountEmail');
+  const savedValEl = document.getElementById('profileSavedKeyValue');
+  if (savedEmailEl) savedEmailEl.textContent = uEmail;
+  if (savedValEl) savedValEl.textContent = maskedVal;
+  if (savedBox) savedBox.classList.toggle('hidden', !(hasKey && keyValid));
+
+  const apiInp = document.getElementById('profileApiKeyInput');
+  if (apiInp) {
+    apiInp.placeholder = hasKey
+      ? `Saved: ${maskedVal} (Paste a new key only to replace)`
+      : 'Paste your Gemini API Key (e.g. AQ... or AIza...)';
+  }
+
+  const homeKeyPill = document.getElementById('homeSavedKeyPill');
+  if (homeKeyPill) {
+    if (hasKey && keyValid) {
+      homeKeyPill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-[11px] font-bold';
+      homeKeyPill.textContent = `✓ ${uEmail} · Key Saved (${maskedVal})`;
+    } else {
+      homeKeyPill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100 text-[11px] font-bold cursor-pointer';
+      homeKeyPill.textContent = `⚠ ${uEmail} · Add Gemini Key in Profile`;
+    }
+  }
+
+  const capKeyStatus = document.getElementById('captionsKeyStatusText');
+  if (capKeyStatus) {
+    if (hasKey && keyValid) {
+      capKeyStatus.className = 'px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
+      capKeyStatus.textContent = `✓ Key Active (${maskedVal})`;
+    } else {
+      capKeyStatus.className = 'px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer';
+      capKeyStatus.textContent = '⚠ API Key Add කරන්න';
+    }
   }
 
   const keyBanner = document.getElementById('homeApiKeyBanner');
@@ -237,7 +278,7 @@ window.deleteProfileJob = async function (jobId) {
   if (!email || !jobId) return;
   try {
     const fetchFn = window.originalFetch || window.fetch;
-    await fetchFn(phpUrl('/php-api/delete-job'), {
+    await fetchFn(await apiUrl('/php-api/delete-job'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, job_id: jobId })
@@ -252,9 +293,8 @@ window.fetchUserProfile = async function (email) {
   window._isFetchingProfile = true;
   try {
     const fetchFn = window.originalFetch || window.fetch;
-    const res = await fetchFn(phpUrl(`/php-api/profile?email=${encodeURIComponent(uEmail)}&_t=${Date.now()}`), {
-      cache: 'no-store'
-    });
+    const url = await apiUrl(`/php-api/profile?email=${encodeURIComponent(uEmail)}&_t=${Date.now()}`);
+    const res = await fetchFn(url, { cache: 'no-store' });
     if (res && res.ok) {
       const json = await res.json();
       if (json && json.user) {
@@ -268,9 +308,10 @@ window.fetchUserProfile = async function (email) {
   }
 };
 
-async function syncGoogleUserToPhpSql(email, name, photoUrl) {
+async function syncGoogleUserToCloud(email, name, photoUrl) {
   const fetchFn = window.originalFetch || window.fetch;
-  const res = await fetchFn(phpUrl('/php-api/auth-google'), {
+  const url = await apiUrl('/php-api/auth-google');
+  const res = await fetchFn(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -301,10 +342,11 @@ window.handleGoogleLoginClick = async function () {
     if (cred && cred.user && cred.user.email) {
       const gUser = cred.user;
       window.currentUserEmail = gUser.email.toLowerCase().trim();
-      const dbUser = await syncGoogleUserToPhpSql(gUser.email, gUser.displayName, gUser.photoURL);
+      const dbUser = await syncGoogleUserToCloud(gUser.email, gUser.displayName, gUser.photoURL);
       window.updateUserProfileUI(dbUser);
       window.showLandingOrDashboard(true);
       window.fetchUserProfile(gUser.email);
+      if (typeof window.loadAndRenderProjects === 'function') window.loadAndRenderProjects(true);
     }
   } catch (err) {
     const msg = (err && err.code === 'auth/popup-closed-by-user')
@@ -336,7 +378,8 @@ window.saveUserGeminiKey = async function (e) {
   if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
   try {
     const fetchFn = window.originalFetch || window.fetch;
-    const res = await fetchFn(phpUrl('/php-api/save-api-key'), {
+    const url = await apiUrl('/php-api/save-api-key');
+    const res = await fetchFn(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, api_key: rawKey })
@@ -349,7 +392,7 @@ window.saveUserGeminiKey = async function (e) {
     if (data.user) window.updateUserProfileUI(data.user);
     window.fetchUserProfile(email);
     if (typeof window.showPopup === 'function') {
-      window.showPopup('ඔබගේ Gemini API Key එක තහවුරු කර PHP/MySQL හි සුරැකුණා!', 'API Key Active', 'success');
+      window.showPopup(`${email} ගිණුමට Gemini API Key එක තහවුරු කර සුරැකුණා!`, 'API Key Active', 'success');
     }
   } catch (err) {
     if (typeof window.showPopup === 'function') {
@@ -365,7 +408,8 @@ window.clearUserGeminiKey = async function () {
   if (!email) return;
   try {
     const fetchFn = window.originalFetch || window.fetch;
-    const res = await fetchFn(phpUrl('/php-api/save-api-key'), {
+    const url = await apiUrl('/php-api/save-api-key');
+    const res = await fetchFn(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, api_key: '' })
@@ -402,9 +446,10 @@ onAuthStateChanged(auth, async (user) => {
     } catch (_) {}
     window.showLandingOrDashboard(true);
     try {
-      const dbUser = await syncGoogleUserToPhpSql(normEmail, user.displayName, user.photoURL);
+      const dbUser = await syncGoogleUserToCloud(normEmail, user.displayName, user.photoURL);
       window.updateUserProfileUI(dbUser);
       window.fetchUserProfile(normEmail);
+      if (typeof window.loadAndRenderProjects === 'function') window.loadAndRenderProjects(true);
     } catch (e) {
       console.warn('[Auth Sync]', e && e.message);
     }
@@ -418,6 +463,7 @@ onAuthStateChanged(auth, async (user) => {
       } catch (_) {}
       window.showLandingOrDashboard(true);
       window.fetchUserProfile(saved);
+      if (typeof window.loadAndRenderProjects === 'function') window.loadAndRenderProjects(true);
     } else {
       window.currentUserEmail = '';
       window.showLandingOrDashboard(false);

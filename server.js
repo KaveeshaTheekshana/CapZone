@@ -1888,7 +1888,7 @@ function uploadMediaToTelegramBot(chatId, fileOrUrl, type, caption) {
 }
 
 // Zero-disk direct stream from Telegram Cloud storage to client browser with on-the-fly AES-256 decryption
-function streamFileFromTelegram(fileId, res, fileName = null) {
+function streamFileFromTelegram(fileId, res, fileName = null, req = null) {
     if (!fileId || !TELEGRAM_BOT_TOKEN) {
         if (!res.headersSent) {
             res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -1897,7 +1897,7 @@ function streamFileFromTelegram(fileId, res, fileName = null) {
         return;
     }
 
-    https.get(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getFile?file_id=${fileId}`, (apiRes) => {
+    https.get(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getFile?file_id=${fileId}`, { family: 4 }, (apiRes) => {
         let body = '';
         apiRes.on('data', c => body += c);
         apiRes.on('end', () => {
@@ -1933,33 +1933,36 @@ function streamFileFromTelegram(fileId, res, fileName = null) {
                         }
                     }
 
-                    https.get(fileUrl, (fileStream) => {
-                        const headers = {
+                    https.get(fileUrl, { family: 4 }, (fileStream) => {
+                        const streamHeaders = {
                             'Content-Type': contentType,
                             'Access-Control-Allow-Origin': '*',
                             'Cache-Control': 'public, max-age=86400'
                         };
                         if (cleanName) {
-                            headers['Content-Disposition'] = makeContentDisposition('inline', cleanName);
+                            streamHeaders['Content-Disposition'] = makeContentDisposition('inline', cleanName);
                         }
 
                         const isEnc = tgFilePath.toLowerCase().endsWith('.enc') || targetName.toLowerCase().endsWith('.enc');
-                        req.on('close', () => {
-                            try { if (!res.writableEnded) fileStream.destroy(); } catch (e) {}
-                        });
+                        const closeTarget = req || res;
+                        if (closeTarget && typeof closeTarget.on === 'function') {
+                            closeTarget.on('close', () => {
+                                try { if (!res.writableEnded) fileStream.destroy(); } catch (e) {}
+                            });
+                        }
                         fileStream.on('error', () => {
                             try { if (!res.writableEnded) res.end(); } catch (e) {}
                         });
                         if (isEnc) {
                             const decStream = new DecryptStream(Buffer.from(ENCRYPTION_KEY));
                             decStream.on('error', () => { try { if (!res.writableEnded) res.end(); } catch (e) {} });
-                            res.writeHead(200, headers);
+                            res.writeHead(200, streamHeaders);
                             fileStream.pipe(decStream).pipe(res);
                         } else {
                             if (fileStream.headers['content-length']) {
-                                headers['Content-Length'] = fileStream.headers['content-length'];
+                                streamHeaders['Content-Length'] = fileStream.headers['content-length'];
                             }
-                            res.writeHead(200, headers);
+                            res.writeHead(200, streamHeaders);
                             fileStream.pipe(res);
                         }
                     }).on('error', () => {
@@ -5709,7 +5712,7 @@ const server = http.createServer(async (req, res) => {
         const urlParams = new URLSearchParams(req.url.split('?')[1]);
         const fileId = urlParams.get('file_id');
         const fileName = urlParams.get('filename') || urlParams.get('file');
-        return streamFileFromTelegram(fileId, res, fileName);
+        return streamFileFromTelegram(fileId, res, fileName, req);
     }
 
     if (req.method === 'GET' && pathname === '/api/status') {
@@ -6348,6 +6351,14 @@ const server = http.createServer(async (req, res) => {
 
                 try { fs.writeFileSync(srtDiskPath, primarySrt, 'utf8'); } catch(e){}
 
+                const trTaskInfo = logTaskToTelegram(
+                    'Subtitle Studio (SRT)',
+                    { 'Target Language': displayLang, 'File Name': safeDownloadFileName },
+                    srtDiskPath,
+                    reqEmail || 'creator@capzone.top',
+                    { srt: primarySrt, language: displayLang, blocks: blockCount, filename: safeDownloadFileName }
+                );
+
                 if (clientId) sendProgress(clientId, `Subtitles successfully translated to ${displayLang}!`, 'completed');
 
                 const trUsage = {
@@ -6375,6 +6386,7 @@ const server = http.createServer(async (req, res) => {
                     srtLegacy: finalLegacySrt,
                     blocks: blockCount,
                     language: targetLanguage,
+                    projectId: trTaskInfo ? trTaskInfo.id : null,
                     title: cleanBase,
                     filename: safeDownloadFileName,
                     downloadFileName: safeDownloadFileName,

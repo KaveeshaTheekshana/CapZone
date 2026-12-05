@@ -689,7 +689,12 @@ window.handleGeminiErrorCode = function(errData) {
         const prevContainer = document.getElementById('srtLivePreviewContainer');
         if (prevContainer) prevContainer.style.display = 'block';
         const singleDlBox = document.getElementById('srtSingleDownloadContainer');
-        if (singleDlBox) singleDlBox.style.display = 'block';
+        if (singleDlBox) {
+          singleDlBox.style.display = 'block';
+          try { singleDlBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+        }
+        const srtBtnDone = document.getElementById('srtSubmitBtn');
+        if (srtBtnDone) srtBtnDone.disabled = false;
         const videoEl = document.getElementById('srtLivePreviewVideo');
         if (videoEl && videoEl.src) {
           videoEl.play().catch(()=>{});
@@ -1851,7 +1856,6 @@ window.handleGeminiErrorCode = function(errData) {
     window.updateSrtFileInfo = updateSrtFileInfo;
 
     function formatTimeSec(seconds) {
-      if (typeof window.formatTimeSec === 'function') return window.formatTimeSec(seconds);
       if (isNaN(seconds) || seconds === null || seconds === undefined || seconds < 0) return '0s';
       const totalSecs = Math.floor(seconds);
       const hrs = Math.floor(totalSecs / 3600);
@@ -1861,6 +1865,7 @@ window.handleGeminiErrorCode = function(errData) {
       if (mins > 0) return `${mins}m ${secs}s`;
       return `${secs}s`;
     }
+    window.formatTimeSec = formatTimeSec;
 
     function validateAndDisplayVideoDetails(durationSecs, fileSize) {
       const validationCard = document.getElementById('srtValidationCard');
@@ -2299,42 +2304,51 @@ window.handleGeminiErrorCode = function(errData) {
         // Immediately parse and link subtitle blocks to Live Video Player
         const activeSelectedLang = document.getElementById('srtLanguage')?.value || 'si-unicode';
         const initialSrtToLoad = (activeSelectedLang === 'si-legacy') ? (data.srtLegacy || data.srt) : (data.srtUnicode || data.srt);
-        window.parsedSubtitles = window.parseSrtToBlocks(initialSrtToLoad);
-        if (typeof window.setPlayerFont === 'function') {
-          window.setPlayerFont(activeSelectedLang === 'si-legacy' ? 'legacy' : (activeSelectedLang === 'en' ? 'english' : 'unicode'));
-        }
-        if (typeof window.populateInteractiveSubtitleList === 'function') {
-          window.populateInteractiveSubtitleList(window.parsedSubtitles);
+        try {
+          window.parsedSubtitles = window.parseSrtToBlocks(initialSrtToLoad);
+          if (typeof window.setPlayerFont === 'function') {
+            window.setPlayerFont(activeSelectedLang === 'si-legacy' ? 'legacy' : (activeSelectedLang === 'en' ? 'english' : 'unicode'));
+          } else if (typeof window.populateInteractiveSubtitleList === 'function') {
+            window.populateInteractiveSubtitleList(window.parsedSubtitles);
+          }
+        } catch (subRenderErr) {
+          console.warn('[Subtitle Render Warning]:', subRenderErr);
         }
         const overlayEl = document.getElementById('liveSubtitleOverlay');
         if (overlayEl) overlayEl.style.display = 'block';
 
-        const liveVideoEl = document.getElementById('srtLivePreviewVideo');
-        if (liveVideoEl) {
-          if (window.CapZonePlayer && typeof window.CapZonePlayer.init === 'function') {
-            const shell = document.getElementById('srtPlayerShell');
-            if (shell) window.CapZonePlayer.init(shell);
+        try {
+          const liveVideoEl = document.getElementById('srtLivePreviewVideo');
+          if (liveVideoEl) {
+            if (window.CapZonePlayer && typeof window.CapZonePlayer.mountShell === 'function') {
+              const shell = document.getElementById('srtPlayerShell');
+              if (shell) window.CapZonePlayer.mountShell(shell);
+            }
+            if (window.CapZonePlayer && typeof window.CapZonePlayer.syncSource === 'function') {
+              window.CapZonePlayer.syncSource(liveVideoEl);
+            }
+            try { liveVideoEl.play().catch(() => {}); } catch(e){}
           }
-          if (window.CapZonePlayer && typeof window.CapZonePlayer.syncSource === 'function') {
-            window.CapZonePlayer.syncSource(liveVideoEl);
-          }
-          try { liveVideoEl.play().catch(() => {}); } catch(e){}
+        } catch (playerSyncErr) {
+          console.warn('[Player Sync Warning]:', playerSyncErr);
         }
 
-        // Save to Recent Projects
-        window.saveToRecentProjects({
-          id: data.projectId || undefined,
-          type: 'Subtitle',
-          title: srtName,
-          metadata: `${lang} Subtitles`,
-          media_url: data.downloadUrl ? `${window.API_BASE_URL || ''}${data.downloadUrl}` : '',
-          payload: {
-            srt: data.srt,
-            language: lang,
-            filename: downloadFileName,
-            blocks: data.blocks
-          }
-        });
+        // Save / refresh Cloud & Telegram Project History
+        try {
+          window.saveToRecentProjects({
+            id: data.projectId || undefined,
+            type: 'Subtitle',
+            title: downloadFileName || srtName,
+            metadata: `${lang} Subtitles (${data.blocks || (window.parsedSubtitles ? window.parsedSubtitles.length : 0)} Blocks)`,
+            media_url: data.downloadUrl ? `${window.API_BASE_URL || ''}${data.downloadUrl}` : '',
+            payload: {
+              srt: data.srt,
+              language: lang,
+              filename: downloadFileName,
+              blocks: data.blocks
+            }
+          });
+        } catch (projErr) {}
 
         // Set download link on result area as backup
         const srtDlLink = document.getElementById('srtDownloadLink');
@@ -2394,7 +2408,12 @@ window.handleGeminiErrorCode = function(errData) {
           if (readyLangBadge) readyLangBadge.textContent = 'English Subtitles';
         }
         const singleDlBox = document.getElementById('srtSingleDownloadContainer');
-        if (singleDlBox) singleDlBox.style.display = 'block';
+        if (singleDlBox) {
+          singleDlBox.style.display = 'block';
+          try { singleDlBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+        }
+        const srtBtnDone = document.getElementById('srtSubmitBtn');
+        if (srtBtnDone) srtBtnDone.disabled = false;
 
         // Auto play preview video & sync custom modern player HUD
         const previewVideoEl = document.getElementById('srtLivePreviewVideo');
@@ -3144,26 +3163,108 @@ window.handleGeminiErrorCode = function(errData) {
       return new Date(dateStr).toLocaleDateString([], { month: 'short', day: 'numeric' });
     }
 
-    // Project saving disabled (no local/server project history storage)
-    window.saveToRecentProjects = function () { return; };
+    // Sync generated work to Cloud / Telegram Backup & Refresh Web History
+    window.saveToRecentProjects = async function (projectObj) {
+      if (!projectObj) return;
+      const email = (window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
+      if (!email || !email.includes('@') || email === 'creator@capzone.top') return;
+
+      // Optimistic prepend so it shows immediately without waiting for Telegram upload round-trip
+      const localEntry = {
+        id: projectObj.id || ('local_' + Date.now()),
+        email: email,
+        type: projectObj.type || 'Subtitle',
+        title: projectObj.title || 'CapZone Project',
+        metadata: projectObj.metadata || '',
+        media_url: projectObj.media_url || '',
+        payload: projectObj.payload || null,
+        date: new Date().toISOString()
+      };
+      window.allProjects = [localEntry].concat((window.allProjects || []).filter(p => String(p.id) !== String(localEntry.id)));
+      try { window.renderRecentProjects(); } catch (_) {}
+
+      // If backend (e.g. /api/generate-srt or /api/translate-srt) already created projectId & triggered Telegram upload, just refresh list cleanly
+      if (!projectObj.id) {
+        try {
+          await fetch(`${window.API_BASE_URL || ''}/api/user-projects`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-user-email': email },
+            body: JSON.stringify({
+              email,
+              type: localEntry.type,
+              title: localEntry.title,
+              metadata: localEntry.metadata,
+              media_url: localEntry.media_url,
+              payload: localEntry.payload,
+              date: localEntry.date
+            })
+          });
+        } catch (e) {
+          console.warn('[Cloud Project Save Notice]:', e && e.message);
+        }
+      }
+      setTimeout(() => {
+        if (typeof window.loadAndRenderProjects === 'function') window.loadAndRenderProjects(true);
+      }, 2200);
+    };
 
     // Filter projects by category chip
     window.filterProjects = function (category) {
       window.activeProjectFilter = category;
       document.querySelectorAll('.project-filter-btn').forEach(btn => {
         if (btn.getAttribute('data-filter') === category) {
-          btn.className = 'project-filter-btn px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-medium transition-all shadow-md';
+          btn.className = 'project-filter-btn px-3 py-1 rounded-full bg-blue-600 text-white font-bold text-xs shadow-sm transition-all cursor-pointer';
         } else {
-          btn.className = 'project-filter-btn px-2.5 py-1 rounded-lg bg-white/5 text-gray-400 hover:text-white transition-all';
+          btn.className = 'project-filter-btn px-3 py-1 rounded-full bg-white text-slate-600 border border-slate-200 hover:border-blue-300 font-bold text-xs transition-all cursor-pointer';
         }
       });
       window.renderRecentProjects();
     };
 
-    // Load projects from fast-cache and backend server (Synced across all devices)
-    window.loadAndRenderProjects = async function () {
-      window.allProjects = [];
-      return;
+    // Load Cloud + Telegram-backed projects from backend & cache cleanly
+    window.loadAndRenderProjects = async function (forceServer) {
+      const email = (window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
+      if (!email || !email.includes('@') || email === 'creator@capzone.top') {
+        window.allProjects = [];
+        try { window.renderRecentProjects([]); } catch (_) {}
+        return;
+      }
+
+      const deletedKeysKey = 'capzone_deleted_keys_' + email;
+      let deletedKeys = [];
+      try { deletedKeys = JSON.parse(localStorage.getItem(deletedKeysKey) || '[]'); } catch (e) {}
+      const deletedSet = new Set(deletedKeys.map(String));
+
+      const cacheKey = 'capzone_projects_' + email;
+      if (!forceServer) {
+        try {
+          const cachedRaw = localStorage.getItem(cacheKey);
+          if (cachedRaw) {
+            const cachedArr = JSON.parse(cachedRaw);
+            if (Array.isArray(cachedArr) && cachedArr.length > 0) {
+              window.allProjects = cachedArr.filter(p => p && !deletedSet.has(String(p.id)) && (!p.telegram_msg_id || !deletedSet.has(String(p.telegram_msg_id))));
+              window.renderRecentProjects();
+            }
+          }
+        } catch (_) {}
+      }
+
+      try {
+        if (window._capzoneApiProbePromise) { try { await window._capzoneApiProbePromise; } catch(_){} }
+        const res = await fetch(`${window.API_BASE_URL || ''}/api/user-projects?email=${encodeURIComponent(email)}&_t=${Date.now()}`, {
+          headers: { 'x-user-email': email }
+        });
+        if (res && res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows)) {
+            window.allProjects = rows.filter(p => p && !deletedSet.has(String(p.id)) && (!p.telegram_msg_id || !deletedSet.has(String(p.telegram_msg_id))));
+            try { localStorage.setItem(cacheKey, JSON.stringify(window.allProjects.slice(0, 40))); } catch (_) {}
+            window.renderRecentProjects();
+          }
+        }
+      } catch (e) {
+        console.warn('[Cloud History Fetch Notice]:', e && e.message);
+      }
     };
 
     // Render projects list in sidebar with rich preview cards & action buttons
@@ -3230,14 +3331,15 @@ window.handleGeminiErrorCode = function(errData) {
 
       if (!filtered || filtered.length === 0) {
         container.innerHTML = `
-          <div class="flex flex-col items-center justify-center py-12 opacity-70 w-full flex-shrink-0">
-            <div class="w-14 h-14 bg-white/5 rounded-2xl flex items-center justify-center mb-3 border border-white/10 border-dashed">
-              <i data-lucide="folder-open" class="w-7 h-7 text-indigo-400"></i>
+          <div class="col-span-full flex flex-col items-center justify-center py-8 rounded-2xl bg-slate-50 border border-dashed border-blue-200 w-full">
+            <div class="w-12 h-12 bg-blue-100 rounded-2xl flex items-center justify-center mb-2.5 text-blue-600">
+              <i data-lucide="folder-open" class="w-6 h-6"></i>
             </div>
-            <p class="text-slate-300 text-sm font-semibold">No active projects</p>
-            <p class="text-[11px] text-slate-500 mt-1 text-center">Generated media & scripts save here automatically.</p>
+            <p class="text-slate-700 text-xs font-extrabold">තවම සෑදූ Subtitles හෝ Media ගොනු නොමැත</p>
+            <p class="text-[11px] text-slate-500 mt-0.5 text-center">ඔබ සෑදූ SRT සහ Download ගොනු Telegram Cloud Backup සමඟ මෙහි දිස්වේ.</p>
           </div>`;
         if (window.lucide) window.lucide.createIcons();
+        if (typeof window.renderProfileProjectsList === 'function') window.renderProfileProjectsList();
         return;
       }
 
@@ -3250,70 +3352,64 @@ window.handleGeminiErrorCode = function(errData) {
         'Background': 'image-minus'
       };
       const colors = {
-        'Subtitle': 'bg-purple-500/20 text-purple-400 border-purple-500/30',
-        'Script': 'bg-amber-500/20 text-amber-400 border-amber-500/30',
-        'Image': 'bg-sky-500/20 text-sky-400 border-sky-500/30',
-        'Video': 'bg-blue-500/20 text-blue-400 border-blue-500/30',
-        'Audio': 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
-        'Background': 'bg-teal-500/20 text-teal-400 border-teal-500/30'
+        'Subtitle': 'bg-blue-100 text-blue-700 border-blue-200',
+        'Script': 'bg-amber-100 text-amber-800 border-amber-200',
+        'Image': 'bg-sky-100 text-sky-700 border-sky-200',
+        'Video': 'bg-cyan-100 text-cyan-800 border-cyan-200',
+        'Audio': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+        'Background': 'bg-teal-100 text-teal-700 border-teal-200'
       };
+      const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
       let htmlOut = '';
       filtered.forEach(p => {
         const isAudio = p.type === 'Audio' || (p.metadata && (p.metadata.includes('MP3') || p.metadata.includes('Audio')));
         const displayType = isAudio ? 'Audio' : (p.type || 'Media');
         const icon = icons[displayType] || 'folder';
-        const colorClass = colors[displayType] || 'bg-slate-500/20 text-slate-300 border-slate-500/30';
+        const colorClass = colors[displayType] || 'bg-slate-100 text-slate-700 border-slate-200';
         const formattedMedia = window.formatMediaUrl(p.media_url);
         const hasThumb = (p.type === 'Image' || p.type === 'Background') && formattedMedia;
         const timeStr = formatTimeAgo(p.date);
+        const safeTitle = esc(p.title || (p.payload && p.payload.filename) || (p.payload && p.payload.url) || (displayType + ' Project'));
+        const tgBadge = p.telegram_file_id
+          ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Telegram Synced</span>'
+          : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 shrink-0">Cloud Saved</span>';
 
         let thumbnailHtml = '';
         if (hasThumb) {
           thumbnailHtml = `
-            <div class="w-11 h-11 rounded-xl overflow-hidden bg-neutral-900 border border-white/15 flex-shrink-0 shadow-md relative flex items-center justify-center [background-image:radial-gradient(#374151_1px,transparent_1px)] [background-size:8px_8px]">
-              <img src="${formattedMedia}" loading="lazy" alt="${p.title}" class="w-full h-full object-contain p-0.5 group-hover:scale-110 transition-transform duration-300" onerror="this.onerror=null; this.src='logo.jpg';">
+            <div class="w-11 h-11 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 flex-shrink-0 flex items-center justify-center">
+              <img src="${formattedMedia}" loading="lazy" alt="${safeTitle}" class="w-full h-full object-contain p-0.5" onerror="this.onerror=null; this.src='logo.jpg';">
             </div>`;
         } else {
           thumbnailHtml = `
-            <div class="w-11 h-11 rounded-xl flex items-center justify-center shadow-md ${colorClass} border flex-shrink-0 group-hover:scale-110 transition-transform duration-300">
+            <div class="w-11 h-11 rounded-xl flex items-center justify-center ${colorClass} border flex-shrink-0">
               <i data-lucide="${icon}" class="w-5 h-5"></i>
             </div>`;
         }
 
-        // Preview hint tag
-        let previewHint = '';
-        if (displayType === 'Video') previewHint = '<span class="text-[10px] text-blue-300 flex items-center gap-1 font-semibold leading-tight"><i data-lucide="play" class="w-2.5 h-2.5"></i> Video</span>';
-        else if (displayType === 'Audio') previewHint = '<span class="text-[10px] text-emerald-300 flex items-center gap-1 font-semibold leading-tight"><i data-lucide="music" class="w-2.5 h-2.5"></i> MP3</span>';
-        else if (displayType === 'Script') previewHint = '<span class="text-[10px] text-amber-300 flex items-center gap-1 font-semibold leading-tight"><i data-lucide="file-text" class="w-2.5 h-2.5"></i> Script</span>';
-        else if (displayType === 'Subtitle') previewHint = '<span class="text-[10px] text-purple-300 flex items-center gap-1 font-semibold leading-tight"><i data-lucide="subtitles" class="w-2.5 h-2.5"></i> SRT</span>';
-        else previewHint = '<span class="text-[10px] text-sky-300 flex items-center gap-1 font-semibold leading-tight"><i data-lucide="eye" class="w-2.5 h-2.5"></i> Image</span>';
-
         htmlOut += `
-          <div class="project-3d-card w-full group relative p-3 sm:p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer active:scale-[0.99] flex items-center justify-between gap-2.5 sm:gap-3 min-h-[80px] overflow-visible shadow-xs" onclick="window.openProjectDetailsModal('${p.id}')">
+          <div class="w-full group relative p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-2.5 shadow-xs" onclick="window.openProjectDetailsModal('${esc(p.id)}')">
             <div class="flex items-center gap-3 min-w-0 flex-1">
               ${thumbnailHtml}
-              <div class="flex-1 min-w-0 py-1 flex flex-col justify-center overflow-visible">
-                <h4 class="text-slate-900 font-extrabold text-xs sm:text-[13px] truncate group-hover:text-indigo-600 transition-colors leading-snug pb-0.5 block" title="${(p.title || (p.payload && p.payload.filename) || (p.payload && p.payload.url) || (displayType + ' Project'))}">${(p.title || (p.payload && p.payload.filename) || (p.payload && p.payload.url) || (displayType + ' Project'))}</h4>
-                <div class="flex items-center gap-2 flex-nowrap overflow-hidden mt-1">
-                  <span class="text-[9px] uppercase font-extrabold px-1.5 py-0.5 rounded leading-none shrink-0 ${colorClass}">${displayType}</span>
-                  <span class="text-[10px] text-slate-400 flex items-center gap-1 leading-none shrink-0"><i data-lucide="clock" class="w-2.5 h-2.5"></i> ${timeStr}</span>
+              <div class="flex-1 min-w-0 flex flex-col justify-center">
+                <h4 class="text-slate-900 font-extrabold text-xs sm:text-[13px] truncate group-hover:text-blue-700 transition-colors" title="${safeTitle}">${safeTitle}</h4>
+                <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                  <span class="text-[9px] uppercase font-extrabold px-1.5 py-0.5 rounded border shrink-0 ${colorClass}">${esc(displayType)}</span>
+                  ${tgBadge}
+                  <span class="text-[10px] text-slate-500 flex items-center gap-1 shrink-0"><i data-lucide="clock" class="w-2.5 h-2.5"></i> ${timeStr}</span>
                 </div>
               </div>
             </div>
 
-            <!-- Action Buttons (Visible for quick preview, download & actions) -->
             <div class="flex items-center gap-1 flex-shrink-0">
-              <button onclick="event.stopPropagation(); window.downloadProjectMedia('${p.id}')" title="Download Media / File" class="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/25 text-emerald-400 hover:text-emerald-300 border border-emerald-500/20 transition-colors active:scale-90" aria-label="Download">
+              <button type="button" onclick="event.stopPropagation(); window.downloadProjectMedia('${esc(p.id)}')" title="Download File" class="p-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-700 transition-colors cursor-pointer" aria-label="Download">
                 <i data-lucide="download" class="w-3.5 h-3.5"></i>
               </button>
-              <button onclick="event.stopPropagation(); window.openProjectDetailsModal('${p.id}')" title="Preview Project" class="p-1.5 rounded-lg bg-white/5 hover:bg-indigo-500/20 text-indigo-300 hover:text-white transition-colors active:scale-90" aria-label="Preview">
+              <button type="button" onclick="event.stopPropagation(); window.openProjectDetailsModal('${esc(p.id)}')" title="Preview Project" class="p-1.5 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-700 transition-colors cursor-pointer" aria-label="Preview">
                 <i data-lucide="eye" class="w-3.5 h-3.5"></i>
               </button>
-              <button onclick="event.stopPropagation(); window.reEditProject('${p.id}')" title="Re-Edit in Studio" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors active:scale-90 hidden sm:inline-flex">
-                <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
-              </button>
-              <button onclick="event.stopPropagation(); window.deleteUserProject('${p.id}')" title="Delete Project" class="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 transition-colors active:scale-90">
+              <button type="button" onclick="event.stopPropagation(); window.deleteUserProject('${esc(p.id)}')" title="Delete Project" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors cursor-pointer" aria-label="Delete">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
             </div>
@@ -4145,10 +4241,12 @@ window.handleGeminiErrorCode = function(errData) {
 
         if (typeof window.saveToRecentProjects === 'function') {
           window.saveToRecentProjects({
+            id: data.projectId || undefined,
             type: 'Subtitle',
-            title: (file.name || 'Subtitles') + ' (' + targetLang + ')',
+            title: data.filename || ((file.name || 'Subtitles') + ' (' + targetLang + ')'),
             metadata: 'Translated SRT - ' + (data.blocks || 0) + ' Blocks',
-            payload: { srt: data.srt, filename: data.filename || file.name, blocks: data.blocks }
+            media_url: data.downloadUrl ? `${window.API_BASE_URL || ''}${data.downloadUrl}` : '',
+            payload: { srt: data.srt, filename: data.filename || file.name, blocks: data.blocks, language: targetLang }
           });
         }
 
@@ -4580,16 +4678,31 @@ window.handleGeminiErrorCode = function(errData) {
         left.appendChild(meta);
 
         const actions = document.createElement('div');
-        actions.className = 'flex items-center gap-1 shrink-0';
+        actions.className = 'flex items-center gap-1.5 shrink-0';
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[10px] cursor-pointer';
+        dlBtn.textContent = 'Download';
+        dlBtn.onclick = function () {
+          if (typeof window.downloadProjectMedia === 'function') window.downloadProjectMedia(p.id);
+        };
         const viewBtn = document.createElement('button');
         viewBtn.type = 'button';
-        viewBtn.className = 'px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[10px] cursor-pointer';
+        viewBtn.className = 'px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px] cursor-pointer';
         viewBtn.textContent = 'Open';
         viewBtn.onclick = function () {
-          if (typeof window.closeModal === 'function') window.closeModal('profileModal');
           if (typeof window.openProjectDetailsModal === 'function') window.openProjectDetailsModal(p.id);
         };
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-bold text-[10px] cursor-pointer';
+        delBtn.textContent = 'Delete';
+        delBtn.onclick = function () {
+          if (typeof window.deleteUserProject === 'function') window.deleteUserProject(p.id);
+        };
+        actions.appendChild(dlBtn);
         actions.appendChild(viewBtn);
+        actions.appendChild(delBtn);
 
         row.appendChild(left);
         row.appendChild(actions);
