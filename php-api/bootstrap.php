@@ -169,14 +169,27 @@ function cz_sanitize_user(array $row): array {
 function cz_verify_gemini_key_live(string $apiKey): array {
     $clean = trim($apiKey);
     if (strlen($clean) < 20 || preg_match('/\s/', $clean)) {
-        return ['valid' => false, 'code' => 400, 'error' => 'Gemini API Key format is invalid.'];
+        return ['valid' => false, 'revoked' => true, 'code' => 400, 'error' => 'Gemini API Key format is invalid.'];
     }
-    $url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' . rawurlencode($clean) . '&pageSize=20';
+    $url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' . rawurlencode($clean) . '&pageSize=100';
+    $respHeaders = [];
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 12,
-        CURLOPT_CONNECTTIMEOUT => 6,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_HEADERFUNCTION => function ($chObj, $headerLine) use (&$respHeaders) {
+            $len = strlen($headerLine);
+            $parts = explode(':', $headerLine, 2);
+            if (count($parts) === 2) {
+                $hName = strtolower(trim($parts[0]));
+                $hVal = trim($parts[1]);
+                if (strpos($hName, 'ratelimit') !== false || strpos($hName, 'quota') !== false || $hName === 'retry-after') {
+                    $respHeaders[$hName] = $hVal;
+                }
+            }
+            return $len;
+        },
     ]);
     $resp = curl_exec($ch);
     $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -184,12 +197,56 @@ function cz_verify_gemini_key_live(string $apiKey): array {
     curl_close($ch);
 
     if ($resp === false || $httpCode === 0) {
-        return ['valid' => false, 'code' => 502, 'error' => 'Unable to reach Gemini API (' . $curlErr . ').'];
+        return ['valid' => false, 'revoked' => false, 'network_error' => true, 'code' => 502, 'error' => 'Unable to reach Gemini API (' . $curlErr . ').'];
     }
     $decoded = json_decode((string)$resp, true);
     if ($httpCode >= 200 && $httpCode < 300 && is_array($decoded) && !empty($decoded['models'])) {
-        return ['valid' => true, 'code' => $httpCode, 'model_count' => count($decoded['models'])];
+        $modelNames = [];
+        foreach ($decoded['models'] as $m) {
+            if (!empty($m['name'])) {
+                $shortName = preg_replace('#^models/#', '', (string)$m['name']);
+                if (strpos($shortName, 'gemini') !== false) {
+                    $modelNames[] = $shortName;
+                }
+            }
+        }
+        return [
+            'valid' => true,
+            'revoked' => false,
+            'code' => $httpCode,
+            'model_count' => count($decoded['models']),
+            'gemini_models_count' => count($modelNames),
+            'active_models_sample' => array_slice($modelNames, 0, 6),
+            'rate_limit_headers' => $respHeaders,
+            'checked_at' => gmdate('Y-m-d\TH:i:s\Z'),
+        ];
     }
-    $msg = $decoded['error']['message'] ?? ('Gemini API rejected key (HTTP ' . $httpCode . ').');
-    return ['valid' => false, 'code' => $httpCode, 'error' => $msg];
+
+    $msg = (string)($decoded['error']['message'] ?? ('Gemini API rejected key (HTTP ' . $httpCode . ').'));
+    $statusStr = strtoupper((string)($decoded['error']['status'] ?? ''));
+    $reasonStr = '';
+    if (!empty($decoded['error']['details']) && is_array($decoded['error']['details'])) {
+        foreach ($decoded['error']['details'] as $det) {
+            if (!empty($det['reason'])) {
+                $reasonStr = strtoupper((string)$det['reason']);
+                break;
+            }
+        }
+    }
+    $isRevoked = in_array($httpCode, [400, 401, 403], true)
+        || in_array($statusStr, ['INVALID_ARGUMENT', 'UNAUTHENTICATED', 'PERMISSION_DENIED'], true)
+        || in_array($reasonStr, ['API_KEY_INVALID', 'API_KEY_SERVICE_BLOCKED', 'CONSUMER_SUSPENDED', 'CONSUMER_INVALID'], true)
+        || stripos($msg, 'API key not valid') !== false
+        || stripos($msg, 'expired') !== false;
+
+    return [
+        'valid' => false,
+        'revoked' => $isRevoked,
+        'code' => $httpCode,
+        'status' => $statusStr,
+        'reason' => $reasonStr,
+        'rate_limit_headers' => $respHeaders,
+        'error' => $msg,
+        'checked_at' => gmdate('Y-m-d\TH:i:s\Z'),
+    ];
 }

@@ -63,6 +63,58 @@ window.toggleLandingFaq = function (idx) {
   });
 };
 
+window.getTimeOfDayPhase = function () {
+  let pref = 'auto';
+  try { pref = localStorage.getItem('capzone_theme_pref') || 'auto'; } catch (_) {}
+  if (pref === 'morning' || pref === 'sunny' || pref === 'night') return { phase: pref, pref };
+  const hr = new Date().getHours();
+  if (hr >= 5 && hr < 12) return { phase: 'morning', pref: 'auto' };
+  if (hr >= 12 && hr < 17) return { phase: 'sunny', pref: 'auto' };
+  return { phase: 'night', pref: 'auto' };
+};
+
+window.applyTimeOfDayTheme = function () {
+  const { phase, pref } = window.getTimeOfDayPhase();
+  document.documentElement.setAttribute('data-cz-daytime', phase);
+  const mt = document.getElementById('metaThemeColor');
+  if (mt) mt.setAttribute('content', phase === 'night' ? '#040b1c' : (phase === 'sunny' ? '#d97706' : '#0284c7'));
+
+  const iconEl = document.getElementById('headerDayTimeIcon');
+  const lblEl = document.getElementById('headerDayTimeLabel');
+  const heroBadge = document.getElementById('homeDayTimeBadge');
+  const sunBurst = document.getElementById('heroSunBurst');
+  const headerBtn = document.getElementById('headerDayTimeBtn');
+
+  const meta = {
+    morning: { icon: '🌅', tag: 'Morning', greet: 'සුභ උදෑසනක්! · Morning', btnCls: 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900' },
+    sunny: { icon: '☀️', tag: 'Sunny Day', greet: 'සුභ දහවලක්! · Sunny Peak', btnCls: 'bg-yellow-50 hover:bg-yellow-100 border-amber-300 text-amber-900 shadow-xs' },
+    night: { icon: '🌙', tag: 'Night', greet: 'සුභ රාත්‍රියක්! · Night UI', btnCls: 'bg-slate-800/90 hover:bg-slate-700 border-sky-400/35 text-sky-100' }
+  }[phase] || { icon: '☀️', tag: 'Day', greet: 'Ready to create', btnCls: 'bg-sky-50 border-sky-200 text-sky-900' };
+
+  if (iconEl) iconEl.textContent = meta.icon;
+  if (lblEl) lblEl.textContent = (pref === 'auto' ? 'Auto · ' : '') + meta.tag;
+  if (headerBtn) headerBtn.className = `inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-[11px] font-extrabold transition-colors cursor-pointer ${meta.btnCls}`;
+  if (sunBurst) sunBurst.classList.toggle('hidden', phase !== 'sunny');
+  if (heroBadge) {
+    const uName = (window.currentUserData && window.currentUserData.name) || localStorage.getItem('capzone_user_name') || 'Creator';
+    heroBadge.innerHTML = `<span>${meta.icon}</span><span>${meta.greet} · <span id="dashWelcomeName">${escapeHtml(uName.split(' ')[0])}</span></span>`;
+  }
+};
+
+window.cycleTimeTheme = function () {
+  const order = ['auto', 'morning', 'sunny', 'night'];
+  let cur = 'auto';
+  try { cur = localStorage.getItem('capzone_theme_pref') || 'auto'; } catch (_) {}
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  try { localStorage.setItem('capzone_theme_pref', next); } catch (_) {}
+  window.applyTimeOfDayTheme();
+};
+
+try {
+  window.applyTimeOfDayTheme();
+  setInterval(window.applyTimeOfDayTheme, 60000);
+} catch (_) {}
+
 window.showLandingOrDashboard = function (isSignedIn) {
   const land = document.getElementById('landingAuthShell');
   const dash = document.getElementById('dashboardShell');
@@ -80,6 +132,7 @@ window.showLandingOrDashboard = function (isSignedIn) {
     document.body.classList.remove('bg-[#f0f7ff]', 'text-slate-900');
     document.body.classList.add('bg-[#050d21]', 'text-white');
   }
+  window.applyTimeOfDayTheme();
 };
 
 // Ping live backend silently to light up landing status pill
@@ -98,7 +151,7 @@ window.showLandingOrDashboard = function (isSignedIn) {
   } catch (_) {}
 })();
 
-window.updateUserProfileUI = function (data, jobsList) {
+window.updateUserProfileUI = function (data, jobsList, metaInfo) {
   if (!data || !data.email) return;
   window.currentUserData = data;
   const uName = data.name || data.email.split('@')[0] || 'Creator';
@@ -113,7 +166,7 @@ window.updateUserProfileUI = function (data, jobsList) {
 
   const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   setText('navProfileName', uName.split(' ')[0]);
-  setText('dashWelcomeName', uName);
+  setText('dashWelcomeName', uName.split(' ')[0]);
   setText('profileName', uName);
   setText('profileEmail', uEmail);
   setText('profileInitial', initial);
@@ -138,22 +191,74 @@ window.updateUserProfileUI = function (data, jobsList) {
     if (profInit) profInit.classList.remove('hidden');
   }
 
-  // Gemini API Key & Quota Visualization
+  // Live Gemini Web Key Verification & Honest Usage Display
   const hasKey = !!data.has_api_key;
   const keyValid = !!data.gemini_key_valid;
   const reqToday = Number(data.api_requests_today || 0);
-  const dailyLim = Math.max(1, Number(data.free_daily_limit || 1000));
-  const remToday = Number(data.free_remaining_today ?? Math.max(0, dailyLim - reqToday));
-  const usedPct = Math.min(100, Math.round((reqToday / dailyLim) * 100));
+  const reqTotal = Number(data.api_requests_total || 0);
+  const toksToday = Number(data.tokens_used_today || 0);
+  const geminiLive = (metaInfo && metaInfo.gemini_live) || window._lastGeminiLiveMeta || null;
+  if (metaInfo && metaInfo.gemini_live) window._lastGeminiLiveMeta = metaInfo.gemini_live;
+  const removedFromGoogle = !!(metaInfo && metaInfo.removed_from_google);
 
-  setText('profileReqToday', `${reqToday} / ${dailyLim}`);
-  setText('profileFreeRemaining', `${remToday} Free Left`);
-  setText('profileReqTotal', formatCompactNum(data.api_requests_total || 0));
-  setText('profileTokensToday', formatCompactNum(data.tokens_used_today || 0));
-  setText('profileQuotaPct', `${usedPct}%`);
+  setText('profileReqTotal', formatCompactNum(reqTotal));
+  setText('profileTokensToday', formatCompactNum(toksToday));
 
-  const barEl = document.getElementById('profileQuotaBar');
-  if (barEl) barEl.style.width = `${Math.max(reqToday > 0 ? 3 : 0, usedPct)}%`;
+  const freeBadge = document.getElementById('profileFreeRemaining');
+  const reqLineEl = document.getElementById('profileReqToday');
+  const pctPillEl = document.getElementById('profileQuotaPct');
+  const modelsTextEl = document.getElementById('profileLiveModelsText');
+
+  if (removedFromGoogle || (!hasKey && data.last_quota_status === 'removed_on_google')) {
+    if (freeBadge) {
+      freeBadge.className = 'px-3 py-1 rounded-full bg-red-100 text-red-800 border border-red-200 text-xs font-black';
+      freeBadge.textContent = 'Removed on Google';
+    }
+    if (reqLineEl) reqLineEl.textContent = 'API Key Removed / Invalid on Google';
+    if (pctPillEl) pctPillEl.textContent = 'Synced & Cleared';
+    if (modelsTextEl) modelsTextEl.textContent = 'ඔබගේ Key එක Google AI Studio වෙතින් ඉවත් කර ඇති බැවින් මෙතැනින්ද ඉවත් කෙරුණි. අලුත් Key එකක් Save කරන්න.';
+  } else if (!hasKey) {
+    if (freeBadge) {
+      freeBadge.className = 'px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-black';
+      freeBadge.textContent = 'Key Required';
+    }
+    if (reqLineEl) reqLineEl.textContent = 'No Gemini API Key Linked';
+    if (pctPillEl) pctPillEl.textContent = 'Add Key';
+    if (modelsTextEl) modelsTextEl.textContent = 'Google AI Studio වෙතින් ඔබේ Key එක ලබාගෙන පහතින් Add කරන්න.';
+  } else if (geminiLive && geminiLive.rate_limited) {
+    if (freeBadge) {
+      freeBadge.className = 'px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-black';
+      freeBadge.textContent = 'Gemini 429 Limit';
+    }
+    if (reqLineEl) reqLineEl.textContent = 'Gemini Web: Rate Limit (HTTP 429)';
+    if (pctPillEl) pctPillEl.textContent = `${reqToday} Calls Today`;
+    if (modelsTextEl) modelsTextEl.textContent = geminiLive.error || 'Gemini API quota/rate limit reached. Check live quota on Google AI Studio.';
+  } else if (geminiLive && geminiLive.verified_live) {
+    const mCount = Number(geminiLive.models_count || geminiLive.gemini_models_count || 0);
+    const sample = Array.isArray(geminiLive.active_models_sample) ? geminiLive.active_models_sample.slice(0, 3).join(', ') : '';
+    if (freeBadge) {
+      freeBadge.className = 'px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-black';
+      freeBadge.textContent = `✓ Gemini Web Live (${mCount} Models)`;
+    }
+    if (reqLineEl) reqLineEl.textContent = `Gemini Web: Live Active (200 OK) · ${reqToday} Calls Today`;
+    if (pctPillEl) pctPillEl.textContent = `${mCount} Models`;
+    if (modelsTextEl) modelsTextEl.textContent = (sample ? `Active: ${sample}` : 'Verified live with Google Gemini Web') + ' · Click "Gemini Web Quota ↗" for live Google RPD/Billing.';
+  } else if (keyValid) {
+    if (freeBadge) {
+      freeBadge.className = 'px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-black';
+      freeBadge.textContent = '✓ Key Active';
+    }
+    if (reqLineEl) reqLineEl.textContent = `Gemini Key Linked · ${reqToday} Calls Today`;
+    if (pctPillEl) pctPillEl.textContent = 'Live Ready';
+    if (modelsTextEl) modelsTextEl.textContent = 'Click "Live Check" to verify directly with Google Gemini Web or open Google AI Studio Quota.';
+  } else {
+    if (freeBadge) {
+      freeBadge.className = 'px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-black';
+      freeBadge.textContent = 'Verify Required';
+    }
+    if (reqLineEl) reqLineEl.textContent = 'API Key Needs Verification';
+    if (pctPillEl) pctPillEl.textContent = 'Unverified';
+  }
 
   const maskedEl = document.getElementById('profileKeyMasked');
   const maskedVal = data.api_key_masked || '••••••••';
@@ -178,18 +283,18 @@ window.updateUserProfileUI = function (data, jobsList) {
   const homeKeyPill = document.getElementById('homeSavedKeyPill');
   if (homeKeyPill) {
     if (hasKey && keyValid) {
-      homeKeyPill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-[11px] font-bold';
-      homeKeyPill.textContent = `✓ ${uEmail} · Key Saved (${maskedVal})`;
+      homeKeyPill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-[11px] font-bold cursor-pointer';
+      homeKeyPill.textContent = `✓ ${uEmail} · Key Active (${maskedVal})`;
     } else {
       homeKeyPill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100 text-[11px] font-bold cursor-pointer';
-      homeKeyPill.textContent = `⚠ ${uEmail} · Add Gemini Key in Profile`;
+      homeKeyPill.textContent = `⚠ ${uEmail} · Add Gemini Key`;
     }
   }
 
   const capKeyStatus = document.getElementById('captionsKeyStatusText');
   if (capKeyStatus) {
     if (hasKey && keyValid) {
-      capKeyStatus.className = 'px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
+      capKeyStatus.className = 'px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 cursor-pointer';
       capKeyStatus.textContent = `✓ Key Active (${maskedVal})`;
     } else {
       capKeyStatus.className = 'px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer';
@@ -211,32 +316,36 @@ window.updateUserProfileUI = function (data, jobsList) {
     if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
     if (keyBadge) {
       keyBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200';
-      keyBadge.textContent = 'Verified & Active';
+      keyBadge.textContent = 'Live Verified';
     }
   } else {
     if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
     if (keyBadge) {
       keyBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200';
-      keyBadge.textContent = hasKey ? 'Verify Required' : 'Key Required';
+      keyBadge.textContent = (removedFromGoogle || statusStr === 'removed_on_google') ? 'Removed on Google' : 'Key Required';
     }
   }
 
   if (quotaBadge) {
-    if (statusStr === 'rate_limited') {
+    if (statusStr === 'rate_limited' || (geminiLive && geminiLive.rate_limited)) {
       quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200';
-      quotaBadge.textContent = 'Speed Limit (Wait 30s)';
-    } else if (statusStr === 'invalid_key') {
+      quotaBadge.textContent = 'Speed Limit (429)';
+    } else if (removedFromGoogle || statusStr === 'removed_on_google' || statusStr === 'invalid_key') {
       quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 border border-red-200';
-      quotaBadge.textContent = 'Invalid Key';
+      quotaBadge.textContent = 'Removed / Invalid Key';
     } else if (!hasKey) {
       quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
       quotaBadge.textContent = 'Waiting for API Key';
+    } else if (geminiLive && geminiLive.verified_live) {
+      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
+      quotaBadge.textContent = 'Gemini Web: 200 OK';
     } else {
       quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200';
-      quotaBadge.textContent = 'Free Tier Healthy';
+      quotaBadge.textContent = 'Key Active';
     }
   }
 
+  window.applyTimeOfDayTheme();
   if (Array.isArray(jobsList)) {
     window.renderProfileJobsHistory(jobsList);
   }
@@ -289,23 +398,37 @@ window.deleteProfileJob = async function (jobId) {
 
 window.fetchUserProfile = async function (email) {
   const uEmail = (email || window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
-  if (!uEmail || !uEmail.includes('@') || uEmail === 'creator@capzone.top' || window._isFetchingProfile) return;
+  if (!uEmail || !uEmail.includes('@') || uEmail === 'creator@capzone.top') return null;
+  if (window._activeProfilePromise) return window._activeProfilePromise;
   window._isFetchingProfile = true;
-  try {
-    const fetchFn = window.originalFetch || window.fetch;
-    const url = await apiUrl(`/php-api/profile?email=${encodeURIComponent(uEmail)}&_t=${Date.now()}`);
-    const res = await fetchFn(url, { cache: 'no-store' });
-    if (res && res.ok) {
-      const json = await res.json();
-      if (json && json.user) {
-        window.updateUserProfileUI(json.user, json.jobs || []);
+  window._activeProfilePromise = (async () => {
+    try {
+      const fetchFn = window.originalFetch || window.fetch;
+      const url = await apiUrl(`/php-api/profile?email=${encodeURIComponent(uEmail)}&_t=${Date.now()}`);
+      const res = await fetchFn(url, { cache: 'no-store' });
+      if (res && res.ok) {
+        const json = await res.json();
+        if (json && json.user) {
+          window.updateUserProfileUI(json.user, json.jobs || [], {
+            gemini_live: json.gemini_live || null,
+            removed_from_google: !!json.removed_from_google,
+            google_revoked_reason: json.google_revoked_reason || ''
+          });
+          if (json.removed_from_google && typeof window.showPopup === 'function') {
+            window.showPopup('ඔබගේ Gemini API Key එක Google AI Studio වෙතින් ඉවත් කර ඇති බැවින් මෙතැනින්ද ස්වයංක්‍රීයව ඉවත් කරන ලදී.', 'Key Removed from Google', 'warning');
+          }
+          return json.user;
+        }
       }
+    } catch (err) {
+      console.warn('[Profile Sync]', err && err.message);
+    } finally {
+      window._isFetchingProfile = false;
+      window._activeProfilePromise = null;
     }
-  } catch (err) {
-    console.warn('[Profile Sync]', err && err.message);
-  } finally {
-    window._isFetchingProfile = false;
-  }
+    return window.currentUserData || null;
+  })();
+  return window._activeProfilePromise;
 };
 
 async function syncGoogleUserToCloud(email, name, photoUrl) {
@@ -389,7 +512,9 @@ window.saveUserGeminiKey = async function (e) {
       throw new Error((data && data.error) || 'API key verification failed');
     }
     if (input) input.value = '';
-    if (data.user) window.updateUserProfileUI(data.user);
+    if (data.user) {
+      window.updateUserProfileUI(data.user, null, { gemini_live: data.gemini_live || null });
+    }
     window.fetchUserProfile(email);
     if (typeof window.showPopup === 'function') {
       window.showPopup(`${email} ගිණුමට Gemini API Key එක තහවුරු කර සුරැකුණා!`, 'API Key Active', 'success');
@@ -415,7 +540,10 @@ window.clearUserGeminiKey = async function () {
       body: JSON.stringify({ email, api_key: '' })
     });
     const data = await res.json();
-    if (data && data.user) window.updateUserProfileUI(data.user);
+    if (data && data.user) {
+      window._lastGeminiLiveMeta = null;
+      window.updateUserProfileUI(data.user, null, { gemini_live: null });
+    }
     if (typeof window.showPopup === 'function') window.showPopup('API Key එක ඉවත් කරන ලදී.', 'Key Removed', 'info');
   } catch (_) {}
 };

@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-  <meta name="theme-color" content="#041028">
+  <meta id="metaThemeColor" name="theme-color" content="#041028">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>CapZone Studio - Fast Sinhala & English SRT Generator</title>
   <meta name="description" content="Create accurate, fast time-mapped Sinhala & English SRT subtitles for up to 2-hour movies with Messenger style, Legacy FM-Abhaya & your own Gemini API key.">
   <link rel="icon" type="image/jpeg" href="logo.jpg">
@@ -94,6 +97,19 @@
       return clean.startsWith('/') ? (window.API_BASE_URL + clean) : clean;
     };
 
+    var _czGetAutoDayPhase = function() {
+      var hr = new Date().getHours();
+      if (hr >= 5 && hr < 12) return 'morning';
+      if (hr >= 12 && hr < 17) return 'sunny';
+      return 'night';
+    };
+    try {
+      var _pref = localStorage.getItem('capzone_theme_pref') || 'auto';
+      var _phase = (_pref === 'morning' || _pref === 'sunny' || _pref === 'night') ? _pref : _czGetAutoDayPhase();
+      document.documentElement.setAttribute('data-cz-daytime', _phase);
+      var _mt = document.getElementById('metaThemeColor');
+      if (_mt) _mt.setAttribute('content', _phase === 'night' ? '#040b1c' : (_phase === 'sunny' ? '#0ea5e9' : '#0284c7'));
+    } catch(e) {}
     window.currentUserEmail = (localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
     if (window.currentUserEmail && window.currentUserEmail.includes('@') && window.currentUserEmail !== 'creator@capzone.top') {
       document.documentElement.dataset.czAuth = 'in';
@@ -179,7 +195,7 @@
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     html, body { margin: 0; padding: 0; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
 
-    /* Smooth GPU-Only Ocean Animations (Zero Lag on 2GB RAM Mobile) */
+    /* Smooth GPU-Only Ocean & Sky Animations */
     @keyframes czStarTwinkle {
       0%, 100% { opacity: 0.25; transform: scale(0.9); }
       50% { opacity: 0.95; transform: scale(1.2); }
@@ -209,6 +225,135 @@
     @keyframes czEqBounce {
       0%, 100% { transform: scaleY(0.3); }
       50% { transform: scaleY(1); }
+    }
+    @keyframes czSunBeamMove {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* Time-of-Day Dynamic Horizon Line */
+    .cz-sky-horizon-line {
+      height: 4px;
+      width: 100%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #2563eb);
+      background-size: 200% 100%;
+      transition: background 0.5s ease;
+    }
+    html[data-cz-daytime="morning"] .cz-sky-horizon-line {
+      height: 4px;
+      background: linear-gradient(90deg, #fb923c, #fde047, #38bdf8, #fbbf24);
+      background-size: 220% 100%;
+      animation: czSunBeamMove 7s ease infinite;
+    }
+    html[data-cz-daytime="sunny"] .cz-sky-horizon-line {
+      height: 5px;
+      background: linear-gradient(90deg, #ea580c, #f59e0b, #fde047, #fef08a, #f59e0b, #ea580c);
+      background-size: 240% 100%;
+      animation: czSunBeamMove 4s linear infinite;
+      box-shadow: 0 2px 18px rgba(251, 191, 36, 0.78);
+    }
+    html[data-cz-daytime="night"] .cz-sky-horizon-line {
+      height: 3px;
+      background: linear-gradient(90deg, #0f172a, #1d4ed8, #38bdf8, #6366f1, #0f172a);
+      background-size: 220% 100%;
+      animation: czSunBeamMove 9s ease infinite;
+      box-shadow: 0 2px 14px rgba(56, 189, 248, 0.45);
+    }
+
+    /* Dashboard Time-of-Day Surfaces: Morning / Sunny High-Sun / Night */
+    html[data-cz-daytime="morning"] #dashboardShell {
+      background: linear-gradient(180deg, #fff7ed 0%, #f0f9ff 36%, #e0f2fe 100%) !important;
+      color: #0f172a;
+    }
+    html[data-cz-daytime="morning"] #homeHeroCard {
+      background: linear-gradient(135deg, #0369a1 0%, #0284c7 58%, #f59e0b 115%) !important;
+    }
+    html[data-cz-daytime="sunny"] #dashboardShell {
+      background: linear-gradient(180deg, #fefce8 0%, #fffbeb 22%, #f0f9ff 100%) !important;
+      color: #0f172a;
+    }
+    html[data-cz-daytime="sunny"] #dashTopHeader {
+      background: rgba(255, 253, 242, 0.96) !important;
+      border-bottom-color: rgba(245, 158, 11, 0.35) !important;
+    }
+    html[data-cz-daytime="sunny"] #homeHeroCard {
+      background: linear-gradient(135deg, #d97706 0%, #0284c7 52%, #0ea5e9 100%) !important;
+      box-shadow: 0 20px 50px -12px rgba(245, 158, 11, 0.42) !important;
+    }
+    html[data-cz-daytime="sunny"] #sunnyRayLine { display: block !important; }
+    html[data-cz-daytime="night"] body {
+      background: #040b1c !important;
+      color: #f8fafc !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell {
+      background: radial-gradient(circle at 20% 10%, rgba(14, 165, 233, 0.14) 0%, transparent 45%),
+                  linear-gradient(180deg, #040b1c 0%, #07132c 60%, #030917 100%) !important;
+      color: #f1f5f9 !important;
+    }
+    html[data-cz-daytime="night"] #dashTopHeader {
+      background: rgba(6, 16, 40, 0.94) !important;
+      border-bottom-color: rgba(56, 189, 248, 0.2) !important;
+    }
+    html[data-cz-daytime="night"] #homeHeroCard {
+      background: linear-gradient(145deg, #020817 0%, #0b2454 55%, #074173 100%) !important;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 22px 55px -12px rgba(2, 132, 199, 0.35) !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell .bg-white,
+    html[data-cz-daytime="night"] #dashboardShell .bg-slate-50,
+    html[data-cz-daytime="night"] #dashboardShell .bg-slate-50\/70,
+    html[data-cz-daytime="night"] #dashboardShell .bg-blue-50,
+    html[data-cz-daytime="night"] #dashboardShell .bg-blue-50\/70,
+    html[data-cz-daytime="night"] #dashboardShell .bg-sky-50\/70,
+    html[data-cz-daytime="night"] #dashboardShell .bg-cyan-50\/70,
+    html[data-cz-daytime="night"] #dashboardShell .from-blue-50,
+    html[data-cz-daytime="night"] #dashboardShell .from-amber-50,
+    html[data-cz-daytime="night"] #dashboardShell .from-emerald-50 {
+      background: rgba(11, 25, 56, 0.94) !important;
+      background-color: rgba(11, 25, 56, 0.94) !important;
+      border-color: rgba(56, 189, 248, 0.22) !important;
+      color: #f1f5f9 !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell .text-slate-900,
+    html[data-cz-daytime="night"] #dashboardShell .text-slate-800,
+    html[data-cz-daytime="night"] #dashboardShell .text-blue-900,
+    html[data-cz-daytime="night"] #dashboardShell .text-amber-950,
+    html[data-cz-daytime="night"] #dashboardShell .text-emerald-900 {
+      color: #f8fafc !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell .text-slate-600,
+    html[data-cz-daytime="night"] #dashboardShell .text-slate-500,
+    html[data-cz-daytime="night"] #dashboardShell .text-slate-700,
+    html[data-cz-daytime="night"] #dashboardShell .text-amber-800,
+    html[data-cz-daytime="night"] #dashboardShell .text-emerald-800 {
+      color: #cbd5e1 !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell .text-blue-700,
+    html[data-cz-daytime="night"] #dashboardShell .text-sky-700,
+    html[data-cz-daytime="night"] #dashboardShell .text-cyan-700 {
+      color: #7dd3fc !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell .border-slate-200,
+    html[data-cz-daytime="night"] #dashboardShell .border-blue-100 {
+      border-color: rgba(56, 189, 248, 0.22) !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell input,
+    html[data-cz-daytime="night"] #dashboardShell select,
+    html[data-cz-daytime="night"] #dashboardShell textarea {
+      background-color: #071329 !important;
+      color: #f8fafc !important;
+      border-color: rgba(56, 189, 248, 0.3) !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell .studio-tool-card:not(:first-child) {
+      background: linear-gradient(155deg, rgba(13, 31, 68, 0.96) 0%, rgba(8, 22, 49, 0.98) 100%) !important;
+      border-color: rgba(56, 189, 248, 0.24) !important;
+      color: #f8fafc !important;
+    }
+    html[data-cz-daytime="night"] #dashboardShell .cz-tabbar {
+      background: rgba(8, 20, 48, 0.96) !important;
+      border-color: rgba(56, 189, 248, 0.28) !important;
+      box-shadow: 0 -4px 28px rgba(2, 6, 23, 0.75) !important;
     }
 
     .cz-ocean-night {
@@ -282,9 +427,27 @@
     }
     @media (min-width: 1024px) { .cz-tabbar { display: none !important; } }
 
-    #studioCardsGrid .studio-tool-card { width: 100%; }
-    @media (min-width: 640px) { #studioCardsGrid .studio-tool-card { width: calc((100% - 1.25rem) / 2); } }
-    @media (min-width: 1024px) { #studioCardsGrid .studio-tool-card { width: calc((100% - 2.5rem) / 3); } }
+    #studioCardsGrid .studio-tool-card {
+      flex: 0 0 76vw;
+      max-width: 295px;
+      scroll-snap-align: start;
+    }
+    @media (min-width: 640px) {
+      #studioCardsGrid .studio-tool-card { flex: 0 0 280px; max-width: 280px; }
+    }
+
+    /* Dedicated Mobile Application Shell (< 768px) */
+    @media (max-width: 767px) {
+      .cz-tabbar {
+        left: 0 !important; right: 0 !important; bottom: 0 !important;
+        border-radius: 20px 20px 0 0 !important;
+        padding: 8px 10px calc(10px + env(safe-area-inset-bottom)) !important;
+      }
+      #dashTopHeader { height: 56px; }
+      #dashTopHeader .h-16 { height: 56px !important; }
+      #homeHeroCard { border-radius: 22px !important; padding: 18px !important; }
+      .capzone-view { padding-top: 12px !important; }
+    }
 
     .studio-tool-card {
       transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
@@ -318,7 +481,7 @@
     .hide-scrollbar::-webkit-scrollbar { display: none; }
     .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* Fast Mobile Rule for 2GB RAM Phones: Disable Heavy Blurs */
+    /* Smooth Mobile Performance */
     @media (max-width: 1024px) {
       .backdrop-blur-md, .backdrop-blur-xl, .backdrop-blur-2xl { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
       .studio-tool-card:hover { transform: none !important; }
@@ -335,7 +498,7 @@
   <!-- ========================================================= -->
   <div id="landingAuthShell" class="cz-ocean-night relative min-h-screen flex flex-col justify-between overflow-hidden">
 
-    <!-- Lightweight GPU-Safe Starfield (14 stars only — smooth on 2GB RAM Mobile) -->
+    <!-- Mobile & GPU-Safe Starfield -->
     <div class="pointer-events-none select-none" aria-hidden="true">
       <span class="cz-star" style="top:6%;left:11%;animation-delay:0s"></span>
       <span class="cz-star" style="top:14%;left:78%;animation-delay:.7s"></span>
@@ -424,7 +587,7 @@
             <div class="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 pt-2 text-xs font-semibold text-sky-200/80">
               <span class="flex items-center gap-1.5"><span class="text-cyan-400 font-black">&#10003;</span> 2-Hour Movies Ready</span>
               <span class="flex items-center gap-1.5"><span class="text-cyan-400 font-black">&#10003;</span> Messenger Style Sinhala</span>
-              <span class="flex items-center gap-1.5"><span class="text-cyan-400 font-black">&#10003;</span> 2GB RAM Mobile Fast</span>
+              <span class="flex items-center gap-1.5"><span class="text-cyan-400 font-black">&#10003;</span> Fast on Any Device</span>
             </div>
           </div>
 
@@ -464,7 +627,7 @@
                         <span class="cz-wave-bar bg-blue-600" style="animation-delay:.4s;height:9px"></span>
                       </span>
                     </div>
-                    <div class="text-[11px] font-bold text-sky-100 mt-1">Silero Time-Anchored Gemini Engine</div>
+                    <div class="text-[11px] font-bold text-sky-100 mt-1">Smart Speech Time-Mapping</div>
                   </div>
                 </div>
               </div>
@@ -487,7 +650,7 @@
                 </div>
                 <div class="flex items-center justify-between pt-1 text-[11px] text-sky-200 font-semibold">
                   <span>Normal Unicode + FM-Abhaya</span>
-                  <span class="text-emerald-300 font-black">1 API Call / 5 Min Clip</span>
+                  <span class="text-emerald-300 font-black">Ultra-Low Quota Use</span>
                 </div>
               </div>
             </div>
@@ -580,12 +743,12 @@
 
           <div data-demo-panel="quota" class="cz-demo-panel hidden grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="p-4 rounded-2xl bg-slate-950/70 border border-white/10 space-y-1.5">
-              <div class="text-[10px] font-black uppercase text-cyan-300">Smart Silero VAD + 18kbps Opus</div>
-              <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">නිහඬ තැන් ඉවත් කර කතා කරන කොටස් පමණක් විනාඩි 6–7 ක කෑලි ලෙස යවන නිසා තත්පර ගණනකින් SRT ලැබේ.</p>
+              <div class="text-[10px] font-black uppercase text-cyan-300">Fast Audio Synchronization</div>
+              <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">නිහඬ තැන් ඉවත් කර කතා කරන කොටස් පමණක් පිළිවෙලට සකසන නිසා තත්පර ගණනකින් SRT ලැබේ.</p>
             </div>
             <div class="p-4 rounded-2xl bg-gradient-to-br from-blue-950 to-sky-950 border border-sky-400/35 space-y-1.5">
-              <div class="text-[10px] font-black uppercase text-emerald-300">Quota Tracked Live in Profile</div>
-              <p class="text-xs sm:text-sm text-white leading-relaxed">ඔබගේ Profile එකේ අද භාවිතා කළ Requests, Tokens සහ ඉතිරි Free Quota සරලව බලන්න පුළුවන්.</p>
+              <div class="text-[10px] font-black uppercase text-emerald-300">Live Gemini Key Verification</div>
+              <p class="text-xs sm:text-sm text-white leading-relaxed">ඔබගේ Profile එකේ API Key එකේ සජීවී තත්ත්වය සහ Google Quota වෙබ් අඩවිය හරහා සෘජුවම පරීක්ෂා කළ හැක.</p>
             </div>
           </div>
         </div>
@@ -608,17 +771,17 @@
           <div class="cz-bento-card rounded-3xl p-5 space-y-2">
             <div class="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-xl">🎞️</div>
             <h3 class="text-base font-black text-white">2-Hour Movies Without Drift</h3>
-            <p class="text-xs text-sky-100/75 leading-relaxed">Silero VAD anchors මගින් පැය 2ක් දිග චිත්‍රපට වලත් වචන සහ වේලාව හරියටම ගැළපේ.</p>
+            <p class="text-xs text-sky-100/75 leading-relaxed">පැය 2ක් දිග චිත්‍රපට වලත් කතා කරන වචන සහ වේලාව හරියටම ගැළපී Time-Map වේ.</p>
           </div>
           <div class="cz-bento-card rounded-3xl p-5 space-y-2">
             <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-xl">🔑</div>
-            <h3 class="text-base font-black text-white">Personal Key &amp; Free Quota View</h3>
-            <p class="text-xs text-sky-100/75 leading-relaxed">ඔබේ Gmail ගිණුමට අදාළ Gemini Key එක සුරක්ෂිතව Save කර Quota බලාගත හැක.</p>
+            <h3 class="text-base font-black text-white">Personal Key &amp; Live Sync</h3>
+            <p class="text-xs text-sky-100/75 leading-relaxed">ඔබේ Gmail ගිණුමට අදාළ Gemini Key එක සුරක්ෂිතව Save කර සජීවී තත්ත්වය බලාගත හැක.</p>
           </div>
           <div class="cz-bento-card rounded-3xl p-5 space-y-2">
             <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-xl">🌐</div>
-            <h3 class="text-base font-black text-white">Fast SRT Batch Translator</h3>
-            <p class="text-xs text-sky-100/75 leading-relaxed">ඕනෑම .SRT ගොනුවක් පේළි 120 බැගින් ඉක්මනින් සිංහල/English වෙත පරිවර්තනය කරයි.</p>
+            <h3 class="text-base font-black text-white">Fast SRT Translator</h3>
+            <p class="text-xs text-sky-100/75 leading-relaxed">ඕනෑම .SRT ගොනුවක් ඉක්මනින් සිංහල/English වෙත පරිවර්තනය කරයි.</p>
           </div>
           <div class="cz-bento-card rounded-3xl p-5 space-y-2">
             <div class="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-xl">⬇️</div>
@@ -687,7 +850,7 @@
               <span data-faq-arrow="1" class="text-sky-300 transition-transform">&#9662;</span>
             </button>
             <div data-faq-body="1" class="hidden px-4 pb-4 text-xs text-slate-300 leading-relaxed border-t border-white/10 pt-3">
-              නැහැ! CapZone හි Silero VAD + Opus Compression නිසා සම්පූර්ණ පැය 2ක චිත්‍රපටයකටම වැය වන්නේ Gemini Requests 10–18ක් පමණි (දිනක Free සීමාව ~1,000 Requests වේ).
+              නැහැ! Smart Audio Optimization නිසා පැය 2ක චිත්‍රපටයකටම වැය වන්නේ ඉතා අඩු API Requests ප්‍රමාණයක් පමණි.
             </div>
           </div>
 
@@ -705,11 +868,11 @@
           <div class="cz-glass-landing rounded-2xl overflow-hidden">
             <button type="button" onclick="window.toggleLandingFaq && window.toggleLandingFaq(3)"
               class="w-full p-4 flex items-center justify-between text-left text-xs sm:text-sm font-black text-white cursor-pointer">
-              <span>2GB RAM තියෙන Phone එකකින් Lag නැතිව පාවිච්චි කරන්න පුළුවන්ද?</span>
+              <span>ඕනෑම Phone එකකින් හා Computer එකකින් පාවිච්චි කරන්න පුළුවන්ද?</span>
               <span data-faq-arrow="3" class="text-sky-300 transition-transform">&#9662;</span>
             </button>
             <div data-faq-body="3" class="hidden px-4 pb-4 text-xs text-slate-300 leading-relaxed border-t border-white/10 pt-3">
-              ඔව්! සියලුම සැකසුම් VPS + Gemini Cloud මගින් සිදුවන අතර Mobile UI එක බර blur animations ඉවත් කර ඉතා සැහැල්ලුවෙන් නිමවා ඇත.
+              ඔව්! දුරකථනය සඳහා වෙනම සැහැල්ලු Mobile App අතුරුමුහුණතක් නිමවා ඇති අතර ඕනෑම උපාංගයකින් වේගවත්ව ක්‍රියා කරයි.
             </div>
           </div>
         </div>
@@ -864,12 +1027,13 @@
   </div>
 
   <!-- ========================================================= -->
-  <!-- 🚀 2. DASHBOARD WORKSPACE SHELL (LIGHT OCEAN BLUE)         -->
+  <!-- 🚀 2. DASHBOARD WORKSPACE SHELL (TIME-ADAPTIVE & MOBILE APP) -->
   <!-- ========================================================= -->
-  <div id="dashboardShell" class="hidden min-h-screen bg-[#f0f7ff] text-slate-900">
+  <div id="dashboardShell" class="hidden min-h-screen bg-[#f0f7ff] text-slate-900 transition-colors duration-300">
 
-    <!-- Sticky Ocean Blue Top Navbar -->
-    <header class="sticky top-0 z-40 w-full bg-white/95 border-b border-blue-100 shadow-xs">
+    <!-- Sticky App Header + Time-of-Day Sunlight / Moon Horizon Line -->
+    <header id="dashTopHeader" class="sticky top-0 z-40 w-full bg-white/95 border-b border-blue-100 shadow-xs transition-colors duration-300">
+      <div id="sunnyRayLine" class="cz-sky-horizon-line"></div>
       <div class="max-w-7xl mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
 
         <!-- Brand + Optional Back Home -->
@@ -880,26 +1044,32 @@
             <span class="hidden sm:inline">Home</span>
           </button>
 
-          <button type="button" onclick="window.switchView('view-home')" class="flex items-center gap-2.5 text-left cursor-pointer min-w-0">
-            <div class="w-9 h-9 rounded-xl overflow-hidden ring-2 ring-blue-500/30 shadow-xs shrink-0">
+          <button type="button" onclick="window.switchView('view-home')" class="flex items-center gap-2 text-left cursor-pointer min-w-0">
+            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden ring-2 ring-blue-500/30 shadow-xs shrink-0">
               <img src="logo.jpg" alt="CapZone" class="w-full h-full object-cover">
             </div>
             <div class="min-w-0">
-              <div class="text-sm sm:text-base font-black text-slate-900 tracking-tight leading-none truncate">CapZone</div>
-              <div class="text-[9px] font-extrabold text-blue-600 uppercase tracking-widest mt-0.5">Gemini Studio</div>
+              <div class="text-sm sm:text-base font-black tracking-tight leading-none truncate">CapZone</div>
+              <div class="text-[9px] font-extrabold text-blue-500 uppercase tracking-widest mt-0.5">Subtitle Studio</div>
             </div>
           </button>
         </div>
 
-        <!-- User Profile & Quota Pill + Sign Out -->
-        <div class="flex items-center gap-2 shrink-0">
+        <!-- Time-of-Day Mood Pill + User Profile & Quota Pill + Sign Out -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button type="button" id="headerDayTimeBtn" onclick="window.cycleTimeTheme && window.cycleTimeTheme()" title="Switch Day / Night Theme"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[11px] font-extrabold text-sky-900 transition-colors cursor-pointer">
+            <span id="headerDayTimeIcon">☀️</span>
+            <span id="headerDayTimeLabel" class="hidden sm:inline">Auto</span>
+          </button>
+
           <button type="button" onclick="window.switchView('view-profile')"
-            class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors cursor-pointer">
+            class="flex items-center gap-1.5 sm:gap-2 pl-1.5 pr-2.5 sm:pr-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors cursor-pointer">
             <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-600 to-cyan-500 text-white font-black text-xs flex items-center justify-center overflow-hidden shrink-0">
               <img id="navAvatarImg" src="" alt="User" class="hidden w-full h-full object-cover">
               <span id="navAvatarInit">C</span>
             </div>
-            <span id="navProfileName" class="text-xs font-extrabold text-slate-800 max-w-[76px] sm:max-w-[130px] truncate">Creator</span>
+            <span id="navProfileName" class="text-xs font-extrabold max-w-[68px] sm:max-w-[130px] truncate">Creator</span>
             <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-black">
               <span id="navSrtCount">0</span> SRT
             </span>
@@ -920,16 +1090,16 @@
       <!-- ===================================== -->
       <!-- 🏠 HOME DASHBOARD VIEW                -->
       <!-- ===================================== -->
-      <section id="view-home" class="capzone-view w-full max-w-6xl mx-auto px-3 sm:px-5 pt-5 sm:pt-7 space-y-6">
+      <section id="view-home" class="capzone-view w-full max-w-6xl mx-auto px-3 sm:px-5 pt-4 sm:pt-6 space-y-5 sm:space-y-6">
 
         <!-- Auto Missing Gemini API Key Callout -->
-        <div id="homeApiKeyBanner" class="hidden rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+        <div id="homeApiKeyBanner" class="hidden rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
           <div class="flex items-start gap-3">
-            <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 font-black">!</div>
+            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 font-black">🔑</div>
             <div>
               <div class="text-xs sm:text-sm font-black text-amber-950">Gemini API Key එක තවම Add කර නොමැත!</div>
               <p class="text-[11px] sm:text-xs text-amber-800 mt-0.5">
-                SRT උපසිරැසි සහ Translate ක්‍රියාත්මක වන්නේ ඔබගේ ගිණුමේ Gemini API Key එක මගිනි. තත්පර 10න් Profile හි Add කරන්න.
+                Subtitle හදන්න හා Translate කරන්න Profile වෙත ගොස් ඔබගේ Gemini API Key එක Add කරන්න.
               </p>
             </div>
           </div>
@@ -939,230 +1109,203 @@
           </button>
         </div>
 
-        <!-- Ocean Blue Studio Hero Banner -->
-        <div class="relative rounded-[28px] sm:rounded-[32px] p-6 sm:p-8 bg-gradient-to-br from-[#06183b] via-[#0d3b8c] to-[#0284c7] text-white shadow-xl overflow-hidden">
-          <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <!-- Time-Adaptive Studio Hero Banner -->
+        <div id="homeHeroCard" class="relative rounded-[24px] sm:rounded-[32px] p-5 sm:p-8 bg-gradient-to-br from-[#06183b] via-[#0d3b8c] to-[#0284c7] text-white shadow-xl overflow-hidden">
+          <div id="heroSunBurst" class="hidden pointer-events-none absolute -top-12 -right-12 w-48 h-48 rounded-full bg-gradient-to-br from-yellow-300/40 via-amber-400/20 to-transparent blur-2xl"></div>
+          <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div class="space-y-2.5 max-w-xl">
               <div class="flex flex-wrap items-center gap-2">
-                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold text-sky-100">
-                  <span class="w-2 h-2 rounded-full bg-cyan-300 animate-pulse"></span>
-                  <span>Hi, <span id="dashWelcomeName">Creator</span>! Ready to create</span>
+                <div id="homeDayTimeBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold text-sky-100">
+                  <span>✨</span>
+                  <span>Hi, <span id="dashWelcomeName">Creator</span>!</span>
                 </div>
                 <span id="homeSavedKeyPill" onclick="window.switchView('view-profile')" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100 text-[11px] font-bold cursor-pointer">
-                  Loading key status...
+                  Checking API Key...
                 </span>
               </div>
-              <h1 class="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
+              <h1 class="text-xl sm:text-4xl font-black tracking-tight leading-tight">
                 What will you <span class="text-yellow-300">subtitle</span> today?
               </h1>
-              <p class="text-xs sm:text-sm text-blue-100/90 leading-relaxed">
-                සිංහල හා ඉංග්‍රීසි කතාබස් වේගවත්ව, නිවැරදි සිංහල හෝඩියෙන් හා Messenger ශෛලියෙන් SRT බවට හරවන්න — පැය 2ක Movie එකක් වුවත්!
+              <p class="hidden sm:block text-xs sm:text-sm text-blue-100/90 leading-relaxed">
+                සිංහල හා ඉංග්‍රීසි කතාබස් වේගවත්ව, නිවැරදි සිංහල හෝඩියෙන් හා Messenger ශෛලියෙන් SRT බවට හරවන්න.
               </p>
             </div>
 
-            <!-- Quick Action Dock Grid -->
+            <!-- Quick Mobile & Desktop Action Row -->
             <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 shrink-0">
               <button type="button" onclick="window.switchView('view-captions')"
                 class="px-4 py-3 rounded-2xl bg-white text-blue-700 hover:bg-sky-50 font-black text-xs shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer">
                 <span>🎙️</span><span>Auto Captions</span>
               </button>
               <button type="button" onclick="window.switchView('view-translate')"
-                class="px-4 py-3 rounded-2xl bg-sky-400/25 hover:bg-sky-400/35 border border-sky-200/35 text-white font-black text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer">
+                class="px-4 py-3 rounded-2xl bg-sky-400/25 hover:bg-sky-400/35 border border-sky-200/35 text-white font-black text-xs flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer">
                 <span>🌐</span><span>SRT Translate</span>
               </button>
-              <button type="button" onclick="window.switchView('view-profile')"
-                class="px-4 py-3 rounded-2xl bg-cyan-400/20 hover:bg-cyan-400/30 border border-cyan-200/35 text-white font-black text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer col-span-2 sm:col-span-1">
-                <span>🔑</span><span>My API &amp; Quota</span>
-              </button>
             </div>
           </div>
         </div>
 
-        <!-- Search & Filter Bar -->
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1 sm:pb-0">
-            <button type="button" data-filter="all" onclick="window.filterStudioTools('all', this)"
-              class="studio-filter-pill px-4 py-2 rounded-full text-xs font-black bg-blue-600 text-white shadow-sm shrink-0 cursor-pointer">All Tools</button>
-            <button type="button" data-filter="video" onclick="window.filterStudioTools('video', this)"
-              class="studio-filter-pill px-4 py-2 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:border-blue-300 shrink-0 cursor-pointer">Captions &amp; SRT</button>
-            <button type="button" data-filter="social" onclick="window.filterStudioTools('social', this)"
-              class="studio-filter-pill px-4 py-2 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:border-blue-300 shrink-0 cursor-pointer">Social Savers</button>
-            <button type="button" data-filter="image" onclick="window.filterStudioTools('image', this)"
-              class="studio-filter-pill px-4 py-2 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:border-blue-300 shrink-0 cursor-pointer">Files &amp; BG Cut</button>
+        <!-- Horizontal Swipeable Studio Deck Header (Zero Category Filters / Zero Search Bar) -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm sm:text-base font-black tracking-tight">Studio Tools</h2>
+              <span class="text-[11px] text-slate-400 font-semibold sm:hidden">Swipe &rarr;</span>
+            </div>
+            <div class="hidden md:flex items-center gap-1.5">
+              <button type="button" onclick="document.getElementById('studioCardsGrid')?.scrollBy({left: -300, behavior: 'smooth'})"
+                class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-blue-400 flex items-center justify-center text-slate-700 font-black shadow-xs cursor-pointer" aria-label="Scroll Left">&lsaquo;</button>
+              <button type="button" onclick="document.getElementById('studioCardsGrid')?.scrollBy({left: 300, behavior: 'smooth'})"
+                class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-blue-400 flex items-center justify-center text-slate-700 font-black shadow-xs cursor-pointer" aria-label="Scroll Right">&rsaquo;</button>
+            </div>
           </div>
 
-          <div class="relative sm:w-64">
-            <input type="text" id="studioSearchInput" oninput="window.searchStudioTools(this.value)" placeholder="Search studio tools..."
-              class="w-full pl-9 pr-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500">
-            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
+          <!-- Horizontal Scrolling Studio Tool Cards (No Profile card, No Search, No Categories) -->
+          <div id="studioCardsGrid" class="flex flex-nowrap overflow-x-auto snap-x snap-mandatory gap-3.5 sm:gap-4 pb-2 hide-scrollbar scroll-smooth">
+
+            <!-- Card 1: Auto Captions -->
+            <article onclick="window.switchView('view-captions')"
+              class="studio-tool-card group rounded-[24px] p-5 bg-gradient-to-br from-blue-600 via-blue-700 to-cyan-700 text-white shadow-lg hover:shadow-xl cursor-pointer flex flex-col justify-between min-h-[168px]">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/20 text-white mb-2 inline-block">2-HOUR MOVIES</span>
+                  <h3 class="text-lg sm:text-xl font-black">Auto Captions</h3>
+                  <p class="text-xs text-blue-100 mt-1 leading-relaxed line-clamp-2">Normal Sinhala, Legacy FM-Abhaya &amp; English SRT directly from video.</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0 text-2xl">🎙️</div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-white/15 flex items-center justify-between text-xs font-black">
+                <span>Launch Captions &rarr;</span>
+                <span class="text-[10px] text-cyan-200">Fast Sync</span>
+              </div>
+            </article>
+
+            <!-- Card 2: SRT Translator -->
+            <article onclick="window.switchView('view-translate')"
+              class="studio-tool-card group rounded-[24px] p-5 bg-gradient-to-br from-sky-100 via-white to-blue-50 border border-blue-200 shadow-sm hover:shadow-lg hover:border-blue-400 cursor-pointer flex flex-col justify-between min-h-[168px]">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-600/15 text-blue-700 border border-blue-300/60 mb-2 inline-block">MESSENGER STYLE</span>
+                  <h3 class="text-lg sm:text-xl font-black text-slate-900">SRT Translator</h3>
+                  <p class="text-xs text-slate-600 mt-1 leading-relaxed line-clamp-2">Translate .SRT into crisp Sinhala (Unicode + FM-Abhaya) or English.</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">🌐</div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-blue-100 flex items-center justify-between text-xs font-black text-blue-700">
+                <span>Translate SRT &rarr;</span>
+                <span class="text-[10px] text-slate-400">Natural Sinhala</span>
+              </div>
+            </article>
+
+            <!-- Card 3: YouTube Studio -->
+            <article onclick="window.switchView('view-youtube')"
+              class="studio-tool-card group rounded-[24px] p-5 bg-gradient-to-br from-rose-50 via-white to-red-50/50 border border-red-200 shadow-sm hover:shadow-lg hover:border-red-400 cursor-pointer flex flex-col justify-between min-h-[168px]">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-700 mb-2 inline-block">1080P &amp; MP3</span>
+                  <h3 class="text-lg sm:text-xl font-black text-slate-900">YouTube Studio</h3>
+                  <p class="text-xs text-slate-600 mt-1 leading-relaxed line-clamp-2">Save 1080p HD YouTube videos, Shorts or 320kbps MP3 audio.</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-red-600 to-rose-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">▶️</div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-red-100 flex items-center justify-between text-xs font-black text-red-700">
+                <span>Open YouTube &rarr;</span>
+                <span class="text-[10px] text-slate-400">HD MP4</span>
+              </div>
+            </article>
+
+            <!-- Card 4: Facebook Saver -->
+            <article onclick="window.switchView('view-facebook')"
+              class="studio-tool-card group rounded-[24px] p-5 bg-gradient-to-br from-blue-50 via-white to-sky-50 border border-blue-200 shadow-sm hover:shadow-lg hover:border-blue-400 cursor-pointer flex flex-col justify-between min-h-[168px]">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-700 mb-2 inline-block">REELS &amp; VIDEO</span>
+                  <h3 class="text-lg sm:text-xl font-black text-slate-900">Facebook Saver</h3>
+                  <p class="text-xs text-slate-600 mt-1 leading-relaxed line-clamp-2">Save 1080p Facebook Reels, watch videos live &amp; extract MP3.</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-sky-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">📘</div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-blue-100 flex items-center justify-between text-xs font-black text-blue-700">
+                <span>Open Facebook &rarr;</span>
+                <span class="text-[10px] text-slate-400">Reels HD</span>
+              </div>
+            </article>
+
+            <!-- Card 5: TikTok Saver -->
+            <article onclick="window.switchView('view-tiktok')"
+              class="studio-tool-card group rounded-[24px] p-5 bg-gradient-to-br from-pink-50 via-white to-rose-50 border border-pink-200 shadow-sm hover:shadow-lg hover:border-pink-400 cursor-pointer flex flex-col justify-between min-h-[168px]">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-pink-500/15 text-pink-700 mb-2 inline-block">NO WATERMARK</span>
+                  <h3 class="text-lg sm:text-xl font-black text-slate-900">TikTok Saver</h3>
+                  <p class="text-xs text-slate-600 mt-1 leading-relaxed line-clamp-2">Download watermark-free HD TikTok clips &amp; trending MP3 sounds.</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-600 to-rose-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">🎵</div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-pink-100 flex items-center justify-between text-xs font-black text-pink-700">
+                <span>Open TikTok &rarr;</span>
+                <span class="text-[10px] text-slate-400">Clean HD</span>
+              </div>
+            </article>
+
+            <!-- Card 6: File Converter -->
+            <article onclick="window.switchView('view-converter-studio')"
+              class="studio-tool-card group rounded-[24px] p-5 bg-gradient-to-br from-amber-50 via-white to-orange-50/40 border border-amber-200 shadow-sm hover:shadow-lg hover:border-amber-400 cursor-pointer flex flex-col justify-between min-h-[168px]">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 mb-2 inline-block">PDF &amp; IMAGE</span>
+                  <h3 class="text-lg sm:text-xl font-black text-slate-900">File Converter</h3>
+                  <p class="text-xs text-slate-600 mt-1 leading-relaxed line-clamp-2">Convert PDF, Word, Excel, Images, HEIC, WEBP &amp; merge to PDF.</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">🔄</div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-amber-100 flex items-center justify-between text-xs font-black text-amber-800">
+                <span>Open Converter &rarr;</span>
+                <span class="text-[10px] text-slate-400">All Formats</span>
+              </div>
+            </article>
+
+            <!-- Card 7: Background Remover -->
+            <article onclick="window.switchView('view-bg-remover')"
+              class="studio-tool-card group rounded-[24px] p-5 bg-gradient-to-br from-emerald-50 via-white to-teal-50 border border-emerald-200 shadow-sm hover:shadow-lg hover:border-emerald-400 cursor-pointer flex flex-col justify-between min-h-[168px]">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 mb-2 inline-block">TRANSPARENT PNG</span>
+                  <h3 class="text-lg sm:text-xl font-black text-slate-900">Background Remover</h3>
+                  <p class="text-xs text-slate-600 mt-1 leading-relaxed line-clamp-2">Clean transparent cutouts for portraits, thumbnails &amp; products.</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">✂️</div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-emerald-100 flex items-center justify-between text-xs font-black text-emerald-700">
+                <span>Remove BG &rarr;</span>
+                <span class="text-[10px] text-slate-400">Cutout HD</span>
+              </div>
+            </article>
+
           </div>
         </div>
 
-        <!-- Studio Tool Cards Flex Grid -->
-        <div id="studioCardsGrid" class="flex flex-wrap gap-5">
-
-          <!-- Card 1: Auto Captions (Ocean Blue Hero Card) -->
-          <article data-category="video popular all" onclick="window.switchView('view-captions')"
-            class="studio-tool-card group rounded-[26px] p-6 bg-gradient-to-br from-blue-600 via-blue-700 to-cyan-700 text-white shadow-lg hover:shadow-xl cursor-pointer flex flex-col justify-between min-h-[175px]">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/20 text-white mb-2 inline-block">2-HOUR MOVIES</span>
-                <h3 class="text-xl font-black">Auto Captions</h3>
-                <p class="text-xs text-blue-100 mt-1 leading-relaxed">Auto-detect spoken audio &amp; create Normal Sinhala, Legacy FM-Abhaya &amp; English SRT.</p>
-              </div>
-              <div class="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center shrink-0 text-2xl">🎙️</div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-white/15 flex items-center justify-between text-xs font-black">
-              <span>Launch Captions &rarr;</span>
-              <span class="text-[10px] text-cyan-200">Gemini Fast</span>
-            </div>
-          </article>
-
-          <!-- Card 2: SRT Translator -->
-          <article data-category="video popular all" onclick="window.switchView('view-translate')"
-            class="studio-tool-card group rounded-[26px] p-6 bg-gradient-to-br from-sky-100 via-white to-blue-50 border border-blue-200 shadow-sm hover:shadow-lg hover:border-blue-400 cursor-pointer flex flex-col justify-between min-h-[175px]">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-600/15 text-blue-700 border border-blue-300/60 mb-2 inline-block">MESSENGER STYLE</span>
-                <h3 class="text-xl font-black text-slate-900">SRT Translator</h3>
-                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Translate .SRT subtitles into crisp Sinhala (Unicode + FM-Abhaya) or English.</p>
-              </div>
-              <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">🌐</div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-blue-100 flex items-center justify-between text-xs font-black text-blue-700">
-              <span>Translate SRT &rarr;</span>
-              <span class="text-[10px] text-slate-400">Low Quota</span>
-            </div>
-          </article>
-
-          <!-- Card 3: My Profile, API Key & Quota -->
-          <article data-category="video all" onclick="window.switchView('view-profile')"
-            class="studio-tool-card group rounded-[26px] p-6 bg-gradient-to-br from-cyan-50 via-white to-sky-50 border border-cyan-200 shadow-sm hover:shadow-lg hover:border-cyan-400 cursor-pointer flex flex-col justify-between min-h-[175px]">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-600/15 text-cyan-800 border border-cyan-300/60 mb-2 inline-block">QUOTA &amp; KEY</span>
-                <h3 class="text-xl font-black text-slate-900">Profile &amp; API Key</h3>
-                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Manage your Gmail profile, personal Gemini API key, daily free limit &amp; cloud history.</p>
-              </div>
-              <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-600 to-blue-600 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">🔑</div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-cyan-100 flex items-center justify-between text-xs font-black text-cyan-700">
-              <span>Check Quota &amp; Key &rarr;</span>
-              <span class="text-[10px] text-slate-400">Cloud Synced</span>
-            </div>
-          </article>
-
-          <!-- Card 4: YouTube Video & MP3 -->
-          <article data-category="social video all" onclick="window.switchView('view-youtube')"
-            class="studio-tool-card group rounded-[26px] p-6 bg-gradient-to-br from-rose-50 via-white to-red-50/50 border border-red-200 shadow-sm hover:shadow-lg hover:border-red-400 cursor-pointer flex flex-col justify-between min-h-[175px]">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-700 mb-2 inline-block">1080P &amp; MP3</span>
-                <h3 class="text-xl font-black text-slate-900">YouTube Studio</h3>
-                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Stream &amp; download 1080p HD YouTube videos, Shorts or 320kbps MP3 audio.</p>
-              </div>
-              <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-red-600 to-rose-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">▶️</div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-red-100 flex items-center justify-between text-xs font-black text-red-700">
-              <span>Open YouTube &rarr;</span>
-              <span class="text-[10px] text-slate-400">HD MP4</span>
-            </div>
-          </article>
-
-          <!-- Card 5: Facebook Saver -->
-          <article data-category="social video all" onclick="window.switchView('view-facebook')"
-            class="studio-tool-card group rounded-[26px] p-6 bg-gradient-to-br from-blue-50 via-white to-sky-50 border border-blue-200 shadow-sm hover:shadow-lg hover:border-blue-400 cursor-pointer flex flex-col justify-between min-h-[175px]">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-700 mb-2 inline-block">REELS &amp; VIDEO</span>
-                <h3 class="text-xl font-black text-slate-900">Facebook Saver</h3>
-                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Save 1080p Facebook Reels, watch videos live and extract MP3 audio.</p>
-              </div>
-              <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-sky-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">📘</div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-blue-100 flex items-center justify-between text-xs font-black text-blue-700">
-              <span>Open Facebook &rarr;</span>
-              <span class="text-[10px] text-slate-400">Reels HD</span>
-            </div>
-          </article>
-
-          <!-- Card 6: TikTok Saver -->
-          <article data-category="social video all" onclick="window.switchView('view-tiktok')"
-            class="studio-tool-card group rounded-[26px] p-6 bg-gradient-to-br from-pink-50 via-white to-rose-50 border border-pink-200 shadow-sm hover:shadow-lg hover:border-pink-400 cursor-pointer flex flex-col justify-between min-h-[175px]">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-pink-500/15 text-pink-700 mb-2 inline-block">NO WATERMARK</span>
-                <h3 class="text-xl font-black text-slate-900">TikTok Saver</h3>
-                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Download watermark-free HD TikTok clips &amp; viral trending MP3 sounds.</p>
-              </div>
-              <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-pink-600 to-rose-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">🎵</div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-pink-100 flex items-center justify-between text-xs font-black text-pink-700">
-              <span>Open TikTok &rarr;</span>
-              <span class="text-[10px] text-slate-400">Clean HD</span>
-            </div>
-          </article>
-
-          <!-- Card 7: Universal File Converter -->
-          <article data-category="image all" onclick="window.switchView('view-converter-studio')"
-            class="studio-tool-card group rounded-[26px] p-6 bg-gradient-to-br from-amber-50 via-white to-orange-50/40 border border-amber-200 shadow-sm hover:shadow-lg hover:border-amber-400 cursor-pointer flex flex-col justify-between min-h-[175px]">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 mb-2 inline-block">PDF &amp; IMAGE</span>
-                <h3 class="text-xl font-black text-slate-900">File Converter</h3>
-                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Convert PDF, Word, Excel, Images, HEIC, WEBP &amp; merge Images to PDF.</p>
-              </div>
-              <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">🔄</div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-amber-100 flex items-center justify-between text-xs font-black text-amber-800">
-              <span>Open Converter &rarr;</span>
-              <span class="text-[10px] text-slate-400">All Formats</span>
-            </div>
-          </article>
-
-          <!-- Card 8: Background Remover -->
-          <article data-category="image popular all" onclick="window.switchView('view-bg-remover')"
-            class="studio-tool-card group rounded-[26px] p-6 bg-gradient-to-br from-emerald-50 via-white to-teal-50 border border-emerald-200 shadow-sm hover:shadow-lg hover:border-emerald-400 cursor-pointer flex flex-col justify-between min-h-[175px]">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 mb-2 inline-block">TRANSPARENT PNG</span>
-                <h3 class="text-xl font-black text-slate-900">Background Remover</h3>
-                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Dual-engine studio object detection for crisp hair, edge &amp; product cutouts.</p>
-              </div>
-              <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shrink-0 text-2xl shadow-md">✂️</div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-emerald-100 flex items-center justify-between text-xs font-black text-emerald-700">
-              <span>Remove BG &rarr;</span>
-              <span class="text-[10px] text-slate-400">Cutout HD</span>
-            </div>
-          </article>
-
-        </div>
-
-        <!-- Telegram & Cloud Backed History Section right on Home Dashboard -->
-        <section id="recentProjectsSection" class="bg-white border border-blue-100 rounded-[28px] p-5 sm:p-6 shadow-sm space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- Clean Cloud Saved Projects Section (Zero Telegram mentions / Zero category filter pills) -->
+        <section id="recentProjectsSection" class="bg-white border border-blue-100 rounded-[24px] sm:rounded-[28px] p-4 sm:p-6 shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black shadow-xs">☁️</div>
+              <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black shadow-xs shrink-0">☁️</div>
               <div>
-                <h2 class="text-base sm:text-lg font-black text-slate-900 leading-tight flex items-center gap-2">
-                  <span>Saved Cloud &amp; Telegram History</span>
+                <h2 class="text-sm sm:text-lg font-black text-slate-900 leading-tight flex items-center gap-2">
+                  <span>Saved Projects</span>
                   <span id="projectCountBadge" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black">0</span>
                 </h2>
-                <p class="text-[11px] text-slate-500">ඔබ සෑදූ Subtitles, Translations හා Media මෙහි ස්වයංක්‍රීයව Save වී ඕනෑම වෙලාවක Download කළ හැක.</p>
+                <p class="text-[11px] text-slate-500">ඔබ සෑදූ Subtitles, Translations හා Media මෙහි ස්වයංක්‍රීයව Save වේ.</p>
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" data-filter="all" onclick="window.filterProjects('all')" class="project-filter-btn px-3 py-1 rounded-full bg-blue-600 text-white font-bold text-xs cursor-pointer">All</button>
-              <button type="button" data-filter="Subtitle" onclick="window.filterProjects('Subtitle')" class="project-filter-btn px-3 py-1 rounded-full bg-white text-slate-600 border border-slate-200 font-bold text-xs cursor-pointer">SRT</button>
-              <button type="button" data-filter="Video" onclick="window.filterProjects('Video')" class="project-filter-btn px-3 py-1 rounded-full bg-white text-slate-600 border border-slate-200 font-bold text-xs cursor-pointer">Video</button>
-              <button type="button" data-filter="Audio" onclick="window.filterProjects('Audio')" class="project-filter-btn px-3 py-1 rounded-full bg-white text-slate-600 border border-slate-200 font-bold text-xs cursor-pointer">Audio</button>
-              <button type="button" onclick="window.loadAndRenderProjects && window.loadAndRenderProjects(true)" class="px-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs cursor-pointer">↻ Refresh</button>
-            </div>
+            <button type="button" onclick="window.loadAndRenderProjects && window.loadAndRenderProjects(true)"
+              class="px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs cursor-pointer shrink-0">
+              ↻ Refresh
+            </button>
           </div>
 
           <div id="recentProjectsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div class="text-center py-6 text-xs text-slate-400 font-medium col-span-full">Loading your saved cloud &amp; Telegram history...</div>
+            <div class="text-center py-6 text-xs text-slate-400 font-medium col-span-full">Loading your saved projects...</div>
           </div>
         </section>
 
@@ -1966,7 +2109,7 @@
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
           <label class="text-xs font-bold text-slate-700 flex items-center justify-between">
             <span class="flex items-center gap-1.5"><svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg> Target Translation Language</span>
-            <span class="text-[10px] text-blue-700 font-bold bg-blue-100 px-2.5 py-0.5 rounded-full border border-blue-200">KaveezCloud Studio</span>
+            <span class="text-[10px] text-blue-700 font-bold bg-blue-100 px-2.5 py-0.5 rounded-full border border-blue-200">CapZone Smart Sync</span>
           </label>
           <select id="srtTranslateTargetLang"
             class="w-full px-4 py-3.5 bg-white border border-slate-200 rounded-xl text-slate-900 outline-none focus:border-blue-500 transition-colors shadow-xs text-sm font-semibold">
@@ -2435,32 +2578,47 @@
 
           <button type="button" onclick="window.fetchUserProfile()"
             class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold text-white cursor-pointer shrink-0">
-            Refresh Stats
+            ↻ Check Live Status
           </button>
         </div>
 
-        <!-- Daily Quota Progress & Stats Grid -->
+        <!-- Live Gemini Web Verification & Usage Stats -->
         <div class="bg-white border border-blue-100 rounded-[28px] p-5 sm:p-7 shadow-sm space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-base sm:text-lg font-black text-slate-900">Your Gemini Daily Quota &amp; Stats</h3>
-              <p class="text-xs text-slate-500">ඔබගේ API Key එකෙන් අද භාවිතා කළ Request ප්‍රමාණය හා ඉතිරි Free සීමාව</p>
+              <h3 class="text-base sm:text-lg font-black text-slate-900">Live Gemini Web Status &amp; Usage</h3>
+              <p class="text-xs text-slate-500">ඔබගේ API Key එකේ සජීවී තත්ත්වය Google Gemini වෙතින් පරීක්ෂා කෙරේ</p>
             </div>
-            <span id="profileFreeRemaining" class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-black">1000 Free Left</span>
+            <span id="profileFreeRemaining" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-black">Checking Gemini Web...</span>
           </div>
 
-          <!-- Meter Bar -->
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between text-xs font-bold">
-              <span class="text-slate-600">Today's Requests: <b id="profileReqToday" class="text-blue-700">0 / 1000</b></span>
-              <span id="profileQuotaPct" class="font-mono font-black text-blue-700">0%</span>
+          <!-- Live Verification Strip + Direct Link to Google AI Studio Usage -->
+          <div class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-blue-50 via-sky-50 to-cyan-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-0.5 min-w-0">
+              <div class="text-xs font-black text-slate-900 flex items-center gap-2 flex-wrap">
+                <span id="profileReqToday" class="text-blue-700">Gemini Web: Checking...</span>
+                <span id="profileQuotaPct" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">Live</span>
+              </div>
+              <p id="profileLiveModelsText" class="text-[11px] text-slate-600 truncate">Connecting to Google Gemini to check your active models...</p>
             </div>
-            <div class="w-full h-3 rounded-full bg-slate-100 border border-slate-200 overflow-hidden">
-              <div id="profileQuotaBar" class="h-full rounded-full bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
+            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+              <button type="button" onclick="window.fetchUserProfile()"
+                class="px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-blue-700 font-bold text-xs cursor-pointer">
+                ↻ Live Check
+              </button>
+              <a href="https://aistudio.google.com/usage" target="_blank" rel="noopener"
+                class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shadow-sm transition-colors">
+                Gemini Web Quota &nearr;
+              </a>
             </div>
           </div>
 
-          <!-- 4 Crisp Stats Tiles -->
+          <!-- Hidden bar preserved safely for styling transitions if used -->
+          <div id="profileQuotaBarWrap" class="hidden w-full h-2.5 rounded-full bg-slate-100 border border-slate-200 overflow-hidden">
+            <div id="profileQuotaBar" class="h-full rounded-full bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
+          </div>
+
+          <!-- 4 Crisp Actual Usage Tiles Tracked on This Account -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-100">
               <div class="text-[11px] font-bold text-slate-500">SRTs Generated</div>
@@ -2471,21 +2629,20 @@
               <div id="profileTranslateCount" class="text-xl sm:text-2xl font-black text-sky-700 mt-0.5">0</div>
             </div>
             <div class="p-3.5 rounded-2xl bg-cyan-50/70 border border-cyan-100">
-              <div class="text-[11px] font-bold text-slate-500">Total API Calls</div>
+              <div class="text-[11px] font-bold text-slate-500">Calls Tracked</div>
               <div id="profileReqTotal" class="text-xl sm:text-2xl font-black text-cyan-700 mt-0.5">0</div>
             </div>
             <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-              <div class="text-[11px] font-bold text-slate-500">Tokens Today</div>
+              <div class="text-[11px] font-bold text-slate-500">Tokens Used Today</div>
               <div id="profileTokensToday" class="text-xl sm:text-2xl font-black text-slate-800 mt-0.5">0</div>
             </div>
           </div>
 
-          <!-- User-Friendly Free Limit Explanation in Sinhala -->
-          <div class="p-4 rounded-2xl bg-gradient-to-r from-blue-50 to-cyan-50 border border-blue-200/80 text-xs text-slate-700 space-y-1.5 leading-relaxed">
-            <div class="font-black text-blue-900">Free Gemini API Quota එක ගැන පහසු විස්තරය:</div>
-            <p>&bull; සාමාන්‍යයෙන් නොමිලේ ගන්නා Gemini API Key එකකට දිනකට Requests <b>~1,000</b> ක් (RPD) ලැබේ.</p>
-            <p>&bull; CapZone Studio හි Silero Smart Compression නිසා විනාඩි 5ක වීඩියෝවකට යන්නේ Requests <b>1–2</b> ක් පමණි! පැය 2ක චිත්‍රපටයකටම යන්නේ Requests <b>10–18</b> ක් වැනි ඉතා අඩු ප්‍රමාණයකි.</p>
-            <p>&bull; යම් හෙයකින් විනාඩියේ වේග සීමාව (Speed Limit / 429) ආවොත්, තත්පර 30ක් රැඳී නැවත උත්සාහ කරන්න.</p>
+          <!-- Honest Gemini Web Quota Note -->
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5 leading-relaxed">
+            <div class="font-black text-slate-900">Gemini API Key &amp; සැබෑ Quota තොරතුරු:</div>
+            <p>&bull; ඔබගේ <b>සැබෑ දෛනික Quota සීමාව (RPD / TPM / Billing)</b> Google AI Studio වෙබ් අඩවිය හරහා සජීවීව බැලිය හැක (ඉහත <b>Gemini Web Quota &nearr;</b> බොත්තම ඔබන්න).</p>
+            <p>&bull; ඔබ Google AI Studio වෙතින් API Key එක <b>Delete / Remove</b> කළහොත්, මෙම ගිණුමෙන්ද එය ස්වයංක්‍රීයව ඉවත් වේ.</p>
           </div>
         </div>
 
@@ -2528,15 +2685,15 @@
           </form>
         </div>
 
-        <!-- Telegram Cloud Backup Files List (Open / Download SRT / Delete) -->
+        <!-- Saved Cloud Files List (Open / Download SRT / Delete) -->
         <div class="bg-white border border-blue-100 rounded-[28px] p-5 sm:p-7 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
-                <span>Saved Telegram &amp; Cloud Files</span>
+                <span>Saved Projects &amp; Downloads</span>
                 <span id="profileProjectCount" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black">0</span>
               </h3>
-              <p class="text-[11px] text-slate-500">ඔබ සෑදූ SRT ගොනු හා Telegram Backup ගොනු මෙහි දිස්වේ.</p>
+              <p class="text-[11px] text-slate-500">ඔබ සෑදූ SRT ගොනු හා Download කළ ගොනු මෙහි දිස්වේ.</p>
             </div>
             <button type="button" onclick="window.loadAndRenderProjects && window.loadAndRenderProjects(true)"
               class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs cursor-pointer">
@@ -2587,35 +2744,66 @@
       </div>
     </footer>
 
-    <!-- Mobile App Bottom Navigation Dock -->
-    <nav class="cz-tabbar lg:hidden" aria-label="Mobile Studio Navigation">
+    <!-- Dedicated Mobile App Bottom Navigation Bar -->
+    <nav class="cz-tabbar lg:hidden" aria-label="Mobile App Navigation">
       <button type="button" data-mobile-tab="home" onclick="window.switchMobileDockTab('home', 'view-home')"
         class="cz-mobile-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-blue-600 text-white font-black shadow-md shadow-blue-600/30 transition-all active:scale-95 cursor-pointer">
-        <span class="text-base leading-none">🏠</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5z"/></svg>
         <span class="text-[10px]">Home</span>
       </button>
       <button type="button" data-mobile-tab="captions" onclick="window.switchMobileDockTab('captions', 'view-captions')"
         class="cz-mobile-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-slate-500 hover:text-blue-700 font-bold transition-all active:scale-95 cursor-pointer">
-        <span class="text-base leading-none">🎙️</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 1a4 4 0 0 0-4 4v7a4 4 0 0 0 8 0V5a4 4 0 0 0-4-4zm7 10a7 7 0 0 1-14 0m7 7v4m-4 0h8"/></svg>
         <span class="text-[10px]">Captions</span>
       </button>
       <button type="button" data-mobile-tab="translate" onclick="window.switchMobileDockTab('translate', 'view-translate')"
         class="cz-mobile-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-slate-500 hover:text-blue-700 font-bold transition-all active:scale-95 cursor-pointer">
-        <span class="text-base leading-none">🌐</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
         <span class="text-[10px]">Translate</span>
       </button>
       <button type="button" data-mobile-tab="social" onclick="window.switchMobileDockTab('social', 'view-youtube')"
         class="cz-mobile-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-slate-500 hover:text-blue-700 font-bold transition-all active:scale-95 cursor-pointer">
-        <span class="text-base leading-none">⬇️</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0-4-4m4 4 4-4M4 20h16"/></svg>
         <span class="text-[10px]">Saver</span>
       </button>
       <button type="button" data-mobile-tab="profile" onclick="window.switchMobileDockTab('profile', 'view-profile')"
         class="cz-mobile-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-slate-500 hover:text-blue-700 font-bold transition-all active:scale-95 cursor-pointer">
-        <span class="text-base leading-none">🔑</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a4 4 0 1 0-4 4l-7 7v3h3l2-2h2v-2h2l2-2a4 4 0 0 0 0-8z"/></svg>
         <span class="text-[10px]">API Key</span>
       </button>
     </nav>
 
+  </div>
+
+  <!-- Beautiful Missing Gemini API Key Modal Popup -->
+  <div id="missingApiKeyModal" class="hidden fixed inset-0 z-[10000] items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs">
+    <div id="missingApiKeyCard" class="w-full max-w-md rounded-[28px] bg-[#071636] border border-sky-400/35 text-white shadow-2xl p-6 sm:p-7 space-y-4 transform transition-all">
+      <div class="flex items-start justify-between gap-3">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center text-2xl font-black shadow-lg">🔑</div>
+        <button type="button" onclick="window.closeMissingApiKeyModal && window.closeMissingApiKeyModal()"
+          class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white font-black text-sm flex items-center justify-center cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-1.5">
+        <h3 class="text-lg sm:text-xl font-black text-white">Gemini API Key එක අවශ්‍යයි!</h3>
+        <p id="missingApiKeyDesc" class="text-xs sm:text-sm text-sky-100/85 leading-relaxed">
+          API Key එකක් නොමැතිව උපසිරැසි (SRT) හදන්න හෝ Translate කරන්න බැහැ. කරුණාකර Google AI Studio වෙතින් ඔබේ නොමිලේ ලැබෙන Gemini API Key එක ලබාගෙන Profile හි Save කරන්න.
+        </p>
+      </div>
+      <div class="p-3 rounded-2xl bg-white/[0.06] border border-white/10 text-[11px] text-sky-200 space-y-1">
+        <div>1. <b>Get Free Key</b> මගින් Google වෙතින් Key එක Copy කරගන්න.</div>
+        <div>2. <b>Profile &rarr; Verify &amp; Save Key</b> හි Paste කර Save කරන්න.</div>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+        <button type="button" onclick="window.goAddApiKeyFromModal && window.goAddApiKeyFromModal()"
+          class="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-xs shadow-lg cursor-pointer active:scale-95">
+          API Key Add කරන්න &rarr;
+        </button>
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"
+          class="py-3 px-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs text-center">
+          Get Free Key &nearr;
+        </a>
+      </div>
+    </div>
   </div>
 
   <!-- Toast Popup Banner -->

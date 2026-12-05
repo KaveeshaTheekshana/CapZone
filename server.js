@@ -228,6 +228,24 @@ async function recordUserGeminiUsage(email, stats) {
     return null;
 }
 
+async function clearUserInvalidGeminiKey(email, statusStr = 'removed_on_google') {
+    const normEmail = String(email || '').toLowerCase().trim();
+    if (!normEmail || !normEmail.includes('@')) return null;
+    try {
+        const r = await phpApiRequest('POST', '/internal/clear-invalid-key', { email: normEmail, status: statusStr });
+        if (r && r.data && r.data.user) return r.data.user;
+    } catch (_) {
+        if (process.platform === 'win32' && winLocalProfiles.has(normEmail)) {
+            const u = winLocalProfiles.get(normEmail);
+            u.gemini_api_key = '';
+            u.gemini_key_valid = false;
+            u.last_quota_status = statusStr;
+            return { email: u.email, has_api_key: false, gemini_key_valid: false, last_quota_status: statusStr };
+        }
+    }
+    return null;
+}
+
 const PORT = CONFIG.PORT;
 const tgUploadLocks = new Set();
 
@@ -2787,14 +2805,14 @@ function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLi
                     if (m2) {
                         const d2 = parseInt(m2[1], 10), t2 = Math.max(1, parseInt(m2[2], 10));
                         lastProgressPct = Math.max(lastProgressPct, Math.min(89, Math.round(74 + (d2 / t2) * 15)));
-                        sendProgress(clientId, `KaveezCloud මගින් සිංහල වචන සහ පිල්ලම් හදන ගමන් (${d2}/${t2})... ✍️`, 'processing', { step: 3, percent: lastProgressPct, part: 3, totalParts: 4 });
+                        sendProgress(clientId, `සිංහල වචන සහ පිල්ලම් නිවැරදිව සකසන ගමන් (${d2}/${t2})... ✍️`, 'processing', { step: 3, percent: lastProgressPct, part: 3, totalParts: 4 });
                     } else {
                         lastProgressPct = Math.max(lastProgressPct, 75);
                         sendProgress(clientId, 'වැරදි Sinhala අකුරු නිවැරදි කරලා ලස්සනට ගලපන ගමන්... ✨', 'processing', { step: 3, percent: lastProgressPct, part: 3, totalParts: 4 });
                     }
                 } else if (s.includes('Sync ready')) {
                     lastStepNum = 4; lastProgressPct = 93;
-                    sendProgress(clientId, 'KaveezCloud Smart Sync වලින් ඔක්කොම ready! 🔥', 'processing', { step: 4, percent: 93, part: 4, totalParts: 4 });
+                    sendProgress(clientId, 'Smart Time Sync වලින් ඔක්කොම ready! 🔥', 'processing', { step: 4, percent: 93, part: 4, totalParts: 4 });
                 }
             }
         });
@@ -6277,24 +6295,27 @@ const server = http.createServer(async (req, res) => {
             console.error('SRT Error:', error.message || error);
             const isGeminiErr = error && (error.code === 'GEMINI_KEY_REQUIRED' || error.code === 'GEMINI_INVALID_KEY' || error.code === 'GEMINI_RATE_LIMIT');
             const userErrorMsg = isGeminiErr ? error.message : `උපසිරැසි ජනනය කිරීම අසාර්ථක විය: ${error.message || 'System Error'}`;
-            if (isGeminiErr && email) {
-                await recordUserGeminiUsage(email, {
+            let updatedErrUser = null;
+            if (error && error.code === 'GEMINI_INVALID_KEY' && email) {
+                updatedErrUser = await clearUserInvalidGeminiKey(email, 'removed_on_google').catch(() => null);
+            } else if (isGeminiErr && email) {
+                updatedErrUser = await recordUserGeminiUsage(email, {
                     job_type: 'error', title: 'Quota/Key Alert', target_lang: 'Sinhala',
                     api_requests_used: 0, tokens_used: 0,
-                    quota_status: error.code === 'GEMINI_INVALID_KEY' ? 'invalid_key' : (error.code === 'GEMINI_RATE_LIMIT' ? 'rate_limited' : 'missing_key')
-                }).catch(() => {});
+                    quota_status: error.code === 'GEMINI_RATE_LIMIT' ? 'rate_limited' : 'missing_key'
+                }).catch(() => null);
             }
             if (clientId) {
-                srtResults.set(clientId, { status: 'error', code: error.code || '', error: userErrorMsg });
-                sendProgress(clientId, userErrorMsg, 'error', { code: error.code || '' });
+                srtResults.set(clientId, { status: 'error', code: error.code || '', error: userErrorMsg, user: updatedErrUser });
+                sendProgress(clientId, userErrorMsg, 'error', { code: error.code || '', user: updatedErrUser });
             }
             if (!res.writableEnded && !res.destroyed) {
                 try {
-                    res.writeHead(500, {
+                    res.writeHead(isGeminiErr ? (error.statusCode || 400) : 500, {
                         ...headers,
                         'Content-Type': 'application/json'
                     });
-                    res.end(JSON.stringify({ error: userErrorMsg }));
+                    res.end(JSON.stringify({ success: false, code: error.code || '', error: userErrorMsg, user: updatedErrUser }));
                 } catch (e) {}
             }
         }
@@ -6396,9 +6417,15 @@ const server = http.createServer(async (req, res) => {
                 }));
             } catch (err) {
                 console.error('[SRT Translation Error]:', err.message);
-                if (clientId) sendProgress(clientId, err.message, 'error', { code: err.code || '' });
+                const trEmail = '';
+                let clrUser = null;
+                if (err && err.code === 'GEMINI_INVALID_KEY') {
+                    const fallbackEmail = (req.headers['x-user-email'] || '').toLowerCase().trim();
+                    if (fallbackEmail) clrUser = await clearUserInvalidGeminiKey(fallbackEmail, 'removed_on_google').catch(() => null);
+                }
+                if (clientId) sendProgress(clientId, err.message, 'error', { code: err.code || '', user: clrUser });
                 res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ success: false, code: err.code || '', error: err.message || 'Subtitle translation failed.' }));
+                res.end(JSON.stringify({ success: false, code: err.code || '', error: err.message || 'Subtitle translation failed.', user: clrUser }));
             }
         });
         return;

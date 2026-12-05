@@ -42,8 +42,7 @@ try {
         $row = $pdo->query('SELECT COUNT(*) AS users_cnt FROM users')->fetch();
         cz_json_out(200, [
             'success' => true,
-            'service' => 'CapZone PHP + MariaDB API',
-            'php' => PHP_VERSION,
+            'service' => 'CapZone Cloud API',
             'users' => (int)($row['users_cnt'] ?? 0),
         ]);
     }
@@ -131,6 +130,72 @@ try {
             cz_json_out(404, ['success' => false, 'error' => 'User profile not found']);
         }
 
+        $removedFromGoogle = false;
+        $googleRevokedReason = '';
+        $geminiLive = null;
+        $rawKey = trim((string)($userRow['gemini_api_key'] ?? ''));
+
+        if ($rawKey !== '') {
+            $live = cz_verify_gemini_key_live($rawKey);
+            $now = date('Y-m-d H:i:s');
+            if (!empty($live['revoked'])) {
+                $clr = $pdo->prepare("UPDATE users SET gemini_api_key = '', gemini_key_valid = 0, last_quota_status = 'removed_on_google', updated_at = ? WHERE email = ?");
+                $clr->execute([$now, $email]);
+                $stmt->execute([$email]);
+                $userRow = $stmt->fetch();
+                $removedFromGoogle = true;
+                $googleRevokedReason = (string)($live['error'] ?? 'API key revoked or removed on Google.');
+                $geminiLive = [
+                    'verified_live' => false,
+                    'revoked' => true,
+                    'http_status' => (int)($live['code'] ?? 400),
+                    'error' => $googleRevokedReason,
+                    'checked_at' => (string)($live['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
+                    'aistudio_usage_url' => 'https://aistudio.google.com/usage',
+                ];
+            } elseif (!empty($live['valid'])) {
+                if ((int)($userRow['gemini_key_valid'] ?? 0) !== 1 || ($userRow['last_quota_status'] ?? '') === 'removed_on_google') {
+                    $fix = $pdo->prepare("UPDATE users SET gemini_key_valid = 1, last_quota_status = 'ready', updated_at = ? WHERE email = ?");
+                    $fix->execute([$now, $email]);
+                    $stmt->execute([$email]);
+                    $userRow = $stmt->fetch();
+                }
+                $geminiLive = [
+                    'verified_live' => true,
+                    'http_status' => (int)($live['code'] ?? 200),
+                    'checked_at' => (string)($live['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
+                    'models_count' => (int)($live['model_count'] ?? 0),
+                    'gemini_models_count' => (int)($live['gemini_models_count'] ?? 0),
+                    'active_models_sample' => $live['active_models_sample'] ?? [],
+                    'rate_limit_headers' => $live['rate_limit_headers'] ?? [],
+                    'aistudio_usage_url' => 'https://aistudio.google.com/usage',
+                ];
+            } elseif ((int)($live['code'] ?? 0) === 429) {
+                $updLim = $pdo->prepare("UPDATE users SET last_quota_status = 'rate_limited', updated_at = ? WHERE email = ?");
+                $updLim->execute([$now, $email]);
+                $stmt->execute([$email]);
+                $userRow = $stmt->fetch();
+                $geminiLive = [
+                    'verified_live' => false,
+                    'rate_limited' => true,
+                    'http_status' => 429,
+                    'error' => (string)($live['error'] ?? 'Quota exceeded on Google Gemini.'),
+                    'checked_at' => (string)($live['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
+                    'rate_limit_headers' => $live['rate_limit_headers'] ?? [],
+                    'aistudio_usage_url' => 'https://aistudio.google.com/usage',
+                ];
+            } else {
+                $geminiLive = [
+                    'verified_live' => false,
+                    'network_error' => !empty($live['network_error']),
+                    'http_status' => (int)($live['code'] ?? 502),
+                    'error' => (string)($live['error'] ?? 'Verification temporarily unavailable'),
+                    'checked_at' => gmdate('Y-m-d\TH:i:s\Z'),
+                    'aistudio_usage_url' => 'https://aistudio.google.com/usage',
+                ];
+            }
+        }
+
         $jobsStmt = $pdo->prepare('SELECT id, job_type, title, source_lang, target_lang, blocks_count, duration_sec, api_requests_used, tokens_used, model_used, created_at FROM srt_jobs WHERE user_email = ? ORDER BY id DESC LIMIT 15');
         $jobsStmt->execute([$email]);
         $jobs = $jobsStmt->fetchAll();
@@ -139,6 +204,9 @@ try {
             'success' => true,
             'user' => cz_sanitize_user($userRow),
             'jobs' => $jobs,
+            'gemini_live' => $geminiLive,
+            'removed_from_google' => $removedFromGoogle,
+            'google_revoked_reason' => $googleRevokedReason,
         ]);
     }
 
@@ -181,8 +249,36 @@ try {
             'success' => true,
             'verified' => true,
             'model_count' => (int)($check['model_count'] ?? 0),
+            'gemini_live' => [
+                'verified_live' => true,
+                'http_status' => (int)($check['code'] ?? 200),
+                'checked_at' => (string)($check['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
+                'models_count' => (int)($check['model_count'] ?? 0),
+                'gemini_models_count' => (int)($check['gemini_models_count'] ?? 0),
+                'active_models_sample' => $check['active_models_sample'] ?? [],
+                'rate_limit_headers' => $check['rate_limit_headers'] ?? [],
+                'aistudio_usage_url' => 'https://aistudio.google.com/usage',
+            ],
             'user' => cz_sanitize_user($stmt->fetch()),
         ]);
+    }
+
+    if ($method === 'POST' && $route === '/internal/clear-invalid-key') {
+        cz_require_internal();
+        $data = cz_read_json_body();
+        $email = strtolower(trim((string)($data['email'] ?? '')));
+        if ($email === '') {
+            cz_json_out(400, ['success' => false, 'error' => 'email required']);
+        }
+        $reason = substr(trim((string)($data['status'] ?? 'removed_on_google')), 0, 64);
+        $pdo = cz_db();
+        $now = date('Y-m-d H:i:s');
+        $upd = $pdo->prepare("UPDATE users SET gemini_api_key = '', gemini_key_valid = 0, last_quota_status = ?, updated_at = ? WHERE email = ?");
+        $upd->execute([$reason, $now, $email]);
+        $stmt = $pdo->prepare('SELECT * FROM users WHERE email = ? LIMIT 1');
+        $stmt->execute([$email]);
+        $row = $stmt->fetch();
+        cz_json_out(200, ['success' => true, 'cleared' => $upd->rowCount(), 'user' => $row ? cz_sanitize_user($row) : null]);
     }
 
     if ($method === 'POST' && $route === '/delete-job') {

@@ -1,21 +1,61 @@
 
+window.showMissingApiKeyModal = function(customMsg) {
+  const modal = document.getElementById('missingApiKeyModal');
+  const desc = document.getElementById('missingApiKeyDesc');
+  if (desc && customMsg) desc.textContent = customMsg;
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    return true;
+  }
+  if (typeof window.showCustomDialog === 'function') {
+    window.showCustomDialog({
+      title: 'Gemini API Key Required',
+      message: customMsg || 'API Key එකක් නොමැතිව Subtitle හදන්න බැහැ — කරුණාකර Profile හි Gemini API Key එක Add කරන්න.',
+      type: 'confirm',
+      confirmText: 'API Key Add කරන්න',
+      onConfirm: () => {
+        window.switchView('view-profile');
+        setTimeout(() => { document.getElementById('profileApiKeyInput')?.focus(); }, 250);
+      }
+    });
+    return true;
+  }
+  return false;
+};
+
+window.closeMissingApiKeyModal = function() {
+  const modal = document.getElementById('missingApiKeyModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+};
+
+window.goAddApiKeyFromModal = function() {
+  window.closeMissingApiKeyModal();
+  if (typeof window.switchView === 'function') window.switchView('view-profile');
+  setTimeout(() => {
+    const inp = document.getElementById('profileApiKeyInput');
+    if (inp) {
+      try { inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(_) {}
+      inp.focus();
+    }
+  }, 260);
+};
+
 window.handleGeminiErrorCode = function(errData) {
   if (!errData) return false;
+  if (errData.user && typeof window.updateUserProfileUI === 'function') {
+    window.updateUserProfileUI(errData.user, null, {
+      removed_from_google: errData.user.last_quota_status === 'removed_on_google'
+    });
+  }
   const code = String(errData.code || '');
   const msg = String(errData.error || '');
   if (code === 'GEMINI_KEY_REQUIRED' || code === 'GEMINI_INVALID_KEY') {
-    if (typeof window.showCustomDialog === 'function') {
-      window.showCustomDialog({
-        title: 'Gemini API Key Required',
-        message: msg || 'කරුණාකර පළමුව ඔබගේ Profile හි Gemini API Key එක Add කරන්න.',
-        type: 'confirm',
-        onConfirm: () => {
-          window.switchView('view-profile');
-          setTimeout(() => { document.getElementById('profileApiKeyInput')?.focus(); }, 250);
-        }
-      });
-    } else if (typeof showPopup === 'function') {
-      showPopup(msg || 'Add Gemini API Key in Profile first.', 'API Key Required', 'warning');
+    if (!window.showMissingApiKeyModal(msg || 'API Key එකක් නොමැතිව Subtitle හදන්න බැහැ — කරුණාකර Profile වෙත ගොස් ඔබගේ Gemini API Key එක Save කරන්න.')) {
+      if (typeof showPopup === 'function') showPopup(msg || 'Add Gemini API Key in Profile first.', 'API Key Required', 'warning');
       window.switchView('view-profile');
     }
     return true;
@@ -1321,18 +1361,18 @@ window.handleGeminiErrorCode = function(errData) {
         }
       }
 
-      // Step 4: KaveezCloud Time Sync
+      // Step 4: Smart Time Sync
       const s4 = document.getElementById('stepAligningTiming');
       if (s4) {
         if (activeStep > 4) {
           s4.className = 'flex items-center gap-3 text-xs sm:text-sm text-emerald-400 font-medium transition-all';
-          s4.innerHTML = `${checkIcon}<span class="step-label">KaveezCloud Time Sync</span>`;
+          s4.innerHTML = `${checkIcon}<span class="step-label">Smart Time Sync</span>`;
         } else if (activeStep === 4) {
           s4.className = 'flex items-center gap-3 text-xs sm:text-sm font-semibold text-white transition-all';
-          s4.innerHTML = `${spinIcon}<span class="step-label">KaveezCloud Time Sync</span>`;
+          s4.innerHTML = `${spinIcon}<span class="step-label">Smart Time Sync</span>`;
         } else {
           s4.className = 'flex items-center gap-3 text-xs sm:text-sm text-zinc-500 font-normal transition-all';
-          s4.innerHTML = `${pendingIcon}<span class="step-label">KaveezCloud Time Sync</span>`;
+          s4.innerHTML = `${pendingIcon}<span class="step-label">Smart Time Sync</span>`;
         }
       }
 
@@ -1376,7 +1416,7 @@ window.handleGeminiErrorCode = function(errData) {
       const funMsgs = [
         'Freeze වෙලා නෑ හොඳේ! මම Audio එක හොඳට අහලා වචන ගලපන ගමන් ඉන්නේ... 🎧',
         'හදන ගමන් ඉන්නේ, තත්පර කිහිපයකින් ලස්සනට ready වෙයි! Chill එකේ ඉන්න 😎',
-        'KaveezCloud Smart Engine එකෙන් Music අයින් කරලා දෙබස් විතරක් ගන්න ගමන්... ⚡',
+        'Smart Studio එකෙන් Music අයින් කරලා දෙබස් විතරක් පැහැදිලිව ගන්න ගමන්... ⚡',
         'වැරදි සිංහල අකුරු, පිල්ලම් හරියටම හදලා සකසන ගමන් ඉන්නේ... ✍️',
         'Freeze වෙලා නෑ! හිතලා වචන දාන්නේ නැතුව audio එකටම ගැළපෙන්න හදනවා... 🎬',
         'Time ටික millisecond එකටම sync කරන ගමන් ඉන්නේ... ⏱️'
@@ -1401,6 +1441,10 @@ window.handleGeminiErrorCode = function(errData) {
       window._isSrtCancelled = true;
       window.stopSrtFunTicker();
 
+      if (window.currentSrtChunkXhrs && Array.isArray(window.currentSrtChunkXhrs)) {
+        window.currentSrtChunkXhrs.forEach(cx => { try { cx.abort(); } catch (e) {} });
+        window.currentSrtChunkXhrs = [];
+      }
       if (window.currentSrtXhr) {
         try { window.currentSrtXhr.abort(); } catch (e) { }
         window.currentSrtXhr = null;
@@ -1843,11 +1887,11 @@ window.handleGeminiErrorCode = function(errData) {
       tempMedia.onerror = () => {
         URL.revokeObjectURL(objUrl);
         window.currentMediaDuration = null;
-        if (durationEl) durationEl.innerText = 'Server (FFmpeg) Detection';
+        if (durationEl) durationEl.innerText = 'Auto Cloud Check';
         if (tierEl) tierEl.innerText = 'Calculated on upload';
         if (alertEl) {
           alertEl.className = 'p-3 rounded-xl text-xs bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-start gap-2';
-          alertEl.innerHTML = `<i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i> <div>Duration & parameters will be verified by server FFmpeg on upload.</div>`;
+          alertEl.innerHTML = `<i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i> <div>Duration &amp; audio parameters will be verified automatically on upload.</div>`;
         }
         if (submitBtn) submitBtn.disabled = false;
         if (window.lucide) window.lucide.createIcons();
@@ -1908,8 +1952,8 @@ window.handleGeminiErrorCode = function(errData) {
         return;
       }
 
-      // 100% Free & Unlimited generation powered by KaveezCloud Studio
-      if (tierEl) tierEl.innerHTML = `<span class="text-emerald-400 font-bold">KaveezCloud Engine</span> <span class="text-emerald-300 text-xs font-semibold">(Up to 3 Hours)</span>`;
+      // 100% Ready generation powered by CapZone Studio
+      if (tierEl) tierEl.innerHTML = `<span class="text-emerald-400 font-bold">CapZone Studio</span> <span class="text-emerald-300 text-xs font-semibold">(Up to 3 Hours)</span>`;
       if (statusEl) statusEl.innerHTML = `<span class="text-emerald-400 font-bold">● Free &amp; Unlimited</span>`;
       if (alertEl) {
         alertEl.className = 'p-3 rounded-xl text-xs bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 flex items-start gap-2.5';
@@ -1988,7 +2032,7 @@ window.handleGeminiErrorCode = function(errData) {
           document.getElementById('scriptOutputPreview').value = scriptText;
           submitBtn.disabled = false;
           if (modalBox) modalBox.classList.remove('kaveez-glowing-aura');
-          showPopup('Script generated successfully with KaveezCloud!', 'Success', 'success');
+          showPopup('Script generated successfully with CapZone Studio!', 'Success', 'success');
         }, 400);
 
       } catch (err) {
@@ -2130,6 +2174,13 @@ window.handleGeminiErrorCode = function(errData) {
         return;
       }
       if (!currentSrtFile) { showPopup('Please upload a file!', 'Error', 'error'); return; }
+      if (typeof window.fetchUserProfile === 'function') {
+        try { await window.fetchUserProfile(); } catch (_) {}
+      }
+      if (!window.currentUserData || !window.currentUserData.has_api_key || !window.currentUserData.gemini_key_valid) {
+        window.showMissingApiKeyModal('API Key එකක් නොමැතිව Subtitle හදන්න බැහැ — කරුණාකර ඔබගේ Google Gemini API Key එක Profile එකට Add කරන්න.');
+        return;
+      }
       if (currentSrtFile.size > 2048 * 1024 * 1024) {
         showPopup('කරුණාකර 2GB (2048MB) ට වඩා කුඩා වීඩියෝවක් ලබා දෙන්න. (Max 2GB upload limit)', 'File Too Large', 'error');
         return;
@@ -2196,19 +2247,24 @@ window.handleGeminiErrorCode = function(errData) {
       if (typeof window.startSrtFunTicker === 'function') window.startSrtFunTicker();
       const es = setupProgressTracker(clientId, 'srt', 'srtProgressBar');
 
-      // Optimize upload for short/small clips (<= 12MB & <= 3m) with strict 5s timeout so long/large videos never freeze Chrome RAM
+      // Optimize upload by extracting compact 16kHz audio in-browser for videos (up to 120MB or 35MB on lower-RAM phones)
       let fileToUpload = currentSrtFile;
       const isVideoUpload = currentSrtFile && ((currentSrtFile.type && currentSrtFile.type.startsWith('video/')) || /\.(mp4|mov|avi|mkv|webm)$/i.test(currentSrtFile.name || ''));
-      const withinSafeDuration = (!window.currentMediaDuration || !isFinite(window.currentMediaDuration) || window.currentMediaDuration <= 180);
-      if (isVideoUpload && currentSrtFile.size <= 12 * 1024 * 1024 && withinSafeDuration) {
-        updateSrtStepUI(1, { percent: 5, statusMsg: 'ශ්‍රව්‍ය පථය විශ්ලේෂණය කරමින්... (5%)' });
+      const devMemGb = Number(navigator.deviceMemory || 4);
+      const extractLimitMb = devMemGb <= 3 ? 35 : 120;
+      const withinSafeDuration = (!window.currentMediaDuration || !isFinite(window.currentMediaDuration) || window.currentMediaDuration <= 1500);
+      if (isVideoUpload && currentSrtFile.size <= extractLimitMb * 1024 * 1024 && withinSafeDuration) {
+        updateSrtStepUI(1, { percent: 5, statusMsg: 'වේගවත් Upload සඳහා ශ්‍රව්‍ය පථය සකසමින්... ⚡' });
         try {
-          fileToUpload = await Promise.race([
+          const optFile = await Promise.race([
             extractOptimizedAudio(currentSrtFile),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Audio extraction timeout')), 5000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Audio extraction timeout')), 8000))
           ]);
+          if (optFile && optFile.size > 100 && optFile.size < currentSrtFile.size * 0.78) {
+            fileToUpload = optFile;
+          }
         } catch (audioErr) {
-          console.warn('Audio extraction notice, fallback to original:', audioErr);
+          console.warn('Audio extraction notice, fallback to fast chunked upload:', audioErr);
           fileToUpload = currentSrtFile;
         }
       }
@@ -2721,14 +2777,33 @@ window.handleGeminiErrorCode = function(errData) {
       };
 
       const userEmail = window.currentUserEmail || localStorage.getItem('capzone_user_email') || 'creator@capzone.top';
-      // For files > 40MB (e.g. 2-hour movies), stream in Cloudflare-safe 2MB idempotent chunks + assemble
-      if (fileToUpload.size > 40 * 1024 * 1024) {
+      // Turbo parallel chunked upload for files > 10MB (6MB chunks x 4 concurrent workers with real-time byte progress + MB/s)
+      if (fileToUpload.size > 10 * 1024 * 1024) {
         try {
-          const CHUNK_BYTES = 2 * 1024 * 1024;
+          const CHUNK_BYTES = 6 * 1024 * 1024;
           const totalChunks = Math.ceil(fileToUpload.size / CHUNK_BYTES);
           const uploadId = 'up_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-          let completedChunks = 0;
+          const chunkLoaded = new Array(totalChunks).fill(0);
+          window.currentSrtChunkXhrs = [];
+          const uploadStartTs = Date.now();
           let nextIdx = 0;
+
+          const reportChunkProgress = () => {
+            const totalLoaded = chunkLoaded.reduce((a, b) => a + b, 0);
+            const frac = Math.min(1, totalLoaded / Math.max(1, fileToUpload.size));
+            const rawPct = Math.round(frac * 100);
+            const doneMb = totalLoaded / (1024 * 1024);
+            const totMb = fileToUpload.size / (1024 * 1024);
+            const elapsed = Math.max(0.4, (Date.now() - uploadStartTs) / 1000);
+            const speedMb = (doneMb / elapsed).toFixed(1);
+            const upPct = Math.min(34, Math.round(5 + frac * 29));
+            window._currentSrtPercent = Math.max(window._currentSrtPercent || 0, upPct);
+            updateSrtStepUI(2, {
+              percent: window._currentSrtPercent,
+              statusMsg: `Fast Uploading... ${rawPct}% · ${doneMb.toFixed(1)}/${totMb.toFixed(1)} MB (${speedMb} MB/s) ⚡`
+            });
+          };
+
           const uploadSingleChunk = async (ci) => {
             const start = ci * CHUNK_BYTES;
             const end = Math.min(fileToUpload.size, start + CHUNK_BYTES);
@@ -2737,41 +2812,58 @@ window.handleGeminiErrorCode = function(errData) {
             for (let attempt = 0; attempt < 3; attempt++) {
               if (window._isSrtCancelled) return;
               try {
-                const cRes = await fetch(`${window.API_BASE_URL || ''}/api/upload-chunk?uploadId=${uploadId}&chunkIndex=${ci}&totalChunks=${totalChunks}&fileName=${encodeURIComponent(srtOriginalName)}`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/octet-stream', 'x-user-email': userEmail },
-                  body: sliceBlob
-                });
-                const cJson = await cRes.json();
-                if (!cRes.ok || !cJson.success) throw new Error(cJson.error || 'Chunk upload failed');
-                completedChunks++;
-                const rawPct = Math.round((completedChunks / totalChunks) * 100);
-                const doneMb = Math.min(fileToUpload.size, completedChunks * CHUNK_BYTES) / (1024 * 1024);
-                const totMb = fileToUpload.size / (1024 * 1024);
-                const upPct = Math.min(34, Math.round(5 + (completedChunks / totalChunks) * 29));
-                window._currentSrtPercent = Math.max(window._currentSrtPercent || 0, upPct);
-                updateSrtStepUI(2, {
-                  percent: window._currentSrtPercent,
-                  statusMsg: `Upload වෙමින් පවතී... Freeze වෙලා නෑ හොඳේ! (${rawPct}% · ${doneMb.toFixed(0)}/${totMb.toFixed(0)} MB) 🚀`
+                await new Promise((resolve, reject) => {
+                  const cxhr = new XMLHttpRequest();
+                  window.currentSrtChunkXhrs.push(cxhr);
+                  cxhr.open('POST', `${window.API_BASE_URL || ''}/api/upload-chunk?uploadId=${uploadId}&chunkIndex=${ci}&totalChunks=${totalChunks}&fileName=${encodeURIComponent(srtOriginalName)}`);
+                  cxhr.setRequestHeader('Content-Type', 'application/octet-stream');
+                  cxhr.setRequestHeader('x-user-email', userEmail);
+                  cxhr.upload.onprogress = (ev) => {
+                    if (window._isSrtCancelled) return;
+                    if (ev.lengthComputable) {
+                      chunkLoaded[ci] = Math.min(sliceBlob.size, ev.loaded);
+                      reportChunkProgress();
+                    }
+                  };
+                  cxhr.onload = () => {
+                    try {
+                      const cJson = JSON.parse(cxhr.responseText || '{}');
+                      if (cxhr.status >= 200 && cxhr.status < 300 && cJson.success) {
+                        chunkLoaded[ci] = sliceBlob.size;
+                        reportChunkProgress();
+                        resolve(cJson);
+                      } else {
+                        reject(new Error(cJson.error || `Chunk HTTP ${cxhr.status}`));
+                      }
+                    } catch (pe) {
+                      reject(new Error('Chunk parse error'));
+                    }
+                  };
+                  cxhr.onerror = () => reject(new Error('Network interruption'));
+                  cxhr.onabort = () => reject(new Error('Upload cancelled'));
+                  cxhr.send(sliceBlob);
                 });
                 return;
               } catch (e) {
+                if (window._isSrtCancelled) return;
+                chunkLoaded[ci] = 0;
                 lastErr = e;
-                await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+                await new Promise(r => setTimeout(r, 600 * (attempt + 1)));
               }
             }
             throw lastErr || new Error('Chunk upload failed after retries');
           };
           const isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-          const workerCount = Math.min(isLocalHost ? 4 : 2, totalChunks);
+          const workerCount = Math.min(isLocalHost ? 6 : 4, totalChunks);
           await Promise.all(Array.from({ length: workerCount }, async () => {
             while (nextIdx < totalChunks && !window._isSrtCancelled) {
               const ci = nextIdx++;
               await uploadSingleChunk(ci);
             }
           }));
+          window.currentSrtChunkXhrs = [];
           if (window._isSrtCancelled) return;
-          updateSrtStepUI(2, { percent: 35, statusMsg: 'කෑලි ටික KaveezCloud එකේ එකතු කරන ගමන් ඉන්නේ... ⚡' });
+          updateSrtStepUI(2, { percent: 35, statusMsg: 'Upload අවසන්! Audio විශ්ලේෂණය කරමින්... ⚡' });
           const finRes = await fetch(`${window.API_BASE_URL || ''}/api/upload-chunk?uploadId=${uploadId}&totalChunks=${totalChunks}&fileName=${encodeURIComponent(srtOriginalName)}&finalize=1`, {
             method: 'POST',
             headers: { 'x-user-email': userEmail }
@@ -3336,7 +3428,7 @@ window.handleGeminiErrorCode = function(errData) {
               <i data-lucide="folder-open" class="w-6 h-6"></i>
             </div>
             <p class="text-slate-700 text-xs font-extrabold">තවම සෑදූ Subtitles හෝ Media ගොනු නොමැත</p>
-            <p class="text-[11px] text-slate-500 mt-0.5 text-center">ඔබ සෑදූ SRT සහ Download ගොනු Telegram Cloud Backup සමඟ මෙහි දිස්වේ.</p>
+            <p class="text-[11px] text-slate-500 mt-0.5 text-center">ඔබ සෑදූ SRT සහ Download ගොනු මෙහි සුරැකිව දිස්වේ.</p>
           </div>`;
         if (window.lucide) window.lucide.createIcons();
         if (typeof window.renderProfileProjectsList === 'function') window.renderProfileProjectsList();
@@ -3372,8 +3464,8 @@ window.handleGeminiErrorCode = function(errData) {
         const timeStr = formatTimeAgo(p.date);
         const safeTitle = esc(p.title || (p.payload && p.payload.filename) || (p.payload && p.payload.url) || (displayType + ' Project'));
         const tgBadge = p.telegram_file_id
-          ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Telegram Synced</span>'
-          : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 shrink-0">Cloud Saved</span>';
+          ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Cloud Saved</span>'
+          : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 shrink-0">Saved</span>';
 
         let thumbnailHtml = '';
         if (hasThumb) {
@@ -4168,6 +4260,13 @@ window.handleGeminiErrorCode = function(errData) {
       const file = window.currentTranslateSrtFile || (document.getElementById('srtTranslateFileInput') ? document.getElementById('srtTranslateFileInput').files[0] : null);
       if (!file) {
         if (typeof showPopup === 'function') showPopup('කරුණාකර .SRT උපසිරැසි ගොනුවක් තෝරන්න.', 'File Required', 'warning');
+        return;
+      }
+      if (typeof window.fetchUserProfile === 'function') {
+        try { await window.fetchUserProfile(); } catch (_) {}
+      }
+      if (!window.currentUserData || !window.currentUserData.has_api_key || !window.currentUserData.gemini_key_valid) {
+        window.showMissingApiKeyModal('API Key එකක් නොමැතිව .SRT Translate කරන්න බැහැ — කරුණාකර Profile හි ඔබගේ Gemini API Key එක Save කරන්න.');
         return;
       }
 
