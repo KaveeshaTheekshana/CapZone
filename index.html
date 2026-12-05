@@ -220,6 +220,21 @@
       background: linear-gradient(155deg, #0284c7 0%, #2563eb 55%, #1d4ed8 100%);
       box-shadow: 0 24px 60px -15px rgba(2, 132, 199, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.28);
     }
+    .cz-glass-landing {
+      background: rgba(10, 24, 54, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      box-shadow: 0 18px 45px -15px rgba(2, 6, 23, 0.65);
+    }
+    .cz-bento-card {
+      background: rgba(9, 22, 50, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .cz-bento-card:hover {
+      transform: translate3d(0, -3px, 0);
+      border-color: rgba(56, 189, 248, 0.48);
+      box-shadow: 0 18px 36px -12px rgba(2, 132, 199, 0.35);
+    }
     .cz-star {
       position: absolute;
       width: 3px;
@@ -316,55 +331,423 @@
 <body class="bg-[#050d21] text-white antialiased min-h-screen font-sans selection:bg-blue-500 selection:text-white">
 
   <!-- ========================================================= -->
-  <!-- 🌌 1. LANDING PAGE & GMAIL-ONLY LOGIN SHELL (OCEAN BLUE) -->
+  <!-- 🌌 1. PUBLIC LANDING PAGE & GMAIL-ONLY LOGIN (OCEAN BLUE) -->
   <!-- ========================================================= -->
   <div id="landingAuthShell" class="cz-ocean-night relative min-h-screen flex flex-col justify-between overflow-hidden">
 
-    <!-- Lightweight GPU-Safe Starfield (14 stars only) -->
+    <!-- Lightweight GPU-Safe Starfield (14 stars only — smooth on 2GB RAM Mobile) -->
     <div class="pointer-events-none select-none" aria-hidden="true">
-      <span class="cz-star" style="top:8%;left:11%;animation-delay:0s"></span>
-      <span class="cz-star" style="top:15%;left:78%;animation-delay:.7s"></span>
-      <span class="cz-star" style="top:24%;left:45%;animation-delay:1.3s"></span>
-      <span class="cz-star" style="top:38%;left:9%;animation-delay:.4s"></span>
-      <span class="cz-star" style="top:42%;left:88%;animation-delay:1.8s"></span>
-      <span class="cz-star" style="top:58%;left:18%;animation-delay:1.1s"></span>
-      <span class="cz-star" style="top:65%;left:72%;animation-delay:.3s"></span>
-      <span class="cz-star" style="top:77%;left:34%;animation-delay:1.5s"></span>
-      <span class="cz-star" style="top:84%;left:85%;animation-delay:.9s"></span>
-      <span class="cz-star" style="top:12%;left:32%;animation-delay:2.1s"></span>
-      <span class="cz-star" style="top:51%;left:62%;animation-delay:1.7s"></span>
-      <span class="cz-star" style="top:91%;left:14%;animation-delay:.5s"></span>
+      <span class="cz-star" style="top:6%;left:11%;animation-delay:0s"></span>
+      <span class="cz-star" style="top:14%;left:78%;animation-delay:.7s"></span>
+      <span class="cz-star" style="top:22%;left:45%;animation-delay:1.3s"></span>
+      <span class="cz-star" style="top:34%;left:8%;animation-delay:.4s"></span>
+      <span class="cz-star" style="top:40%;left:89%;animation-delay:1.8s"></span>
+      <span class="cz-star" style="top:54%;left:17%;animation-delay:1.1s"></span>
+      <span class="cz-star" style="top:62%;left:73%;animation-delay:.3s"></span>
+      <span class="cz-star" style="top:73%;left:33%;animation-delay:1.5s"></span>
+      <span class="cz-star" style="top:81%;left:85%;animation-delay:.9s"></span>
+      <span class="cz-star" style="top:11%;left:32%;animation-delay:2.1s"></span>
+      <span class="cz-star" style="top:48%;left:62%;animation-delay:1.7s"></span>
+      <span class="cz-star" style="top:90%;left:14%;animation-delay:.5s"></span>
+      <span class="cz-star" style="top:28%;left:92%;animation-delay:.8s"></span>
+      <span class="cz-star" style="top:86%;left:54%;animation-delay:1.4s"></span>
     </div>
 
-    <!-- Landing Top Nav -->
-    <header class="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden ring-2 ring-sky-400/60 shadow-lg shadow-sky-500/25 shrink-0">
-          <img src="logo.jpg" alt="CapZone" class="w-full h-full object-cover">
+    <!-- 🌊 A. FULL V2RAYSTORM-INSPIRED OCEAN BLUE LANDING VIEW -->
+    <div id="landingHomeView" class="relative z-10 flex flex-col min-h-screen">
+
+      <!-- Sticky Top Landing Navbar -->
+      <header class="sticky top-0 z-30 w-full bg-[#040d22]/90 border-b border-sky-400/15">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <a href="#landingHomeView" class="flex items-center gap-2.5 shrink-0">
+            <div class="w-9 h-9 rounded-xl overflow-hidden ring-2 ring-sky-400/60 shadow-md shadow-sky-500/25">
+              <img src="logo.jpg" alt="CapZone" class="w-full h-full object-cover">
+            </div>
+            <div>
+              <div class="text-sm sm:text-base font-black tracking-tight text-white leading-none">CAPZONE</div>
+              <div class="text-[9px] font-extrabold text-sky-300 tracking-[0.22em] uppercase mt-0.5">SRT STUDIO</div>
+            </div>
+          </a>
+
+          <nav class="hidden md:flex items-center gap-6 text-xs font-bold text-sky-100/80">
+            <a href="#secDemo" class="hover:text-white transition-colors">Formats &amp; Demo</a>
+            <a href="#secFeatures" class="hover:text-white transition-colors">Features</a>
+            <a href="#secSteps" class="hover:text-white transition-colors">How It Works</a>
+            <a href="#secFaq" class="hover:text-white transition-colors">FAQ</a>
+          </nav>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="landingNavSignInBtn" onclick="window.switchLandingScreen && window.switchLandingScreen('login')"
+              class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition-colors cursor-pointer">
+              Sign In
+            </button>
+            <button type="button" onclick="window.switchLandingScreen && window.switchLandingScreen('login')"
+              class="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-xs shadow-lg shadow-sky-500/25 transition-all cursor-pointer">
+              <span>Get Started</span>
+              <span>&rarr;</span>
+            </button>
+          </div>
         </div>
-        <div>
-          <div class="text-base sm:text-lg font-black tracking-tight text-white leading-none">CAPZONE</div>
-          <div class="text-[9px] font-extrabold text-sky-300 tracking-[0.2em] uppercase mt-0.5">SRT STUDIO</div>
+      </header>
+
+      <!-- HERO SECTION -->
+      <section class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-10 sm:pt-14 sm:pb-14">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+
+          <!-- Hero Left Copy -->
+          <div class="lg:col-span-6 space-y-5 text-center lg:text-left">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-200 text-[11px] font-extrabold tracking-wide">
+              <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+              <span>FASTEST SINHALA &amp; ENGLISH SRT STUDIO</span>
+            </div>
+
+            <h1 class="text-3xl sm:text-5xl font-black text-white leading-[1.12] tracking-tight">
+              Create <span class="bg-gradient-to-r from-sky-300 via-cyan-200 to-blue-400 bg-clip-text text-transparent">Crystal-Clear</span> Sinhala Subtitles in Minutes!
+            </h1>
+
+            <p class="text-sm sm:text-base text-sky-100/80 leading-relaxed max-w-xl mx-auto lg:mx-0">
+              පැය 2ක Movie එකක් වුවත් හඬට නිවැරදිව Time-Map වන සුපිරි සිංහල (Normal Unicode + FM-Abhaya Legacy) සහ English SRT උපසිරැසි — ඔබේම Gemini API Key එකෙන් අවම Quota භාවිතයකින්!
+            </p>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
+              <button type="button" id="landingHeroGetStartedBtn" onclick="window.switchLandingScreen && window.switchLandingScreen('login')"
+                class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-white font-black text-sm shadow-xl shadow-sky-500/30 transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer">
+                <span>Get Started Free (Gmail)</span>
+                <span>&rarr;</span>
+              </button>
+              <a href="#secDemo"
+                class="px-5 py-3.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-sky-400/25 text-sky-100 font-bold text-sm transition-colors flex items-center justify-center gap-2">
+                <span>Live Subtitle Demo</span>
+              </a>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 pt-2 text-xs font-semibold text-sky-200/80">
+              <span class="flex items-center gap-1.5"><span class="text-cyan-400 font-black">&#10003;</span> 2-Hour Movies Ready</span>
+              <span class="flex items-center gap-1.5"><span class="text-cyan-400 font-black">&#10003;</span> Messenger Style Sinhala</span>
+              <span class="flex items-center gap-1.5"><span class="text-cyan-400 font-black">&#10003;</span> 2GB RAM Mobile Fast</span>
+            </div>
+          </div>
+
+          <!-- Hero Right Floating Ocean Showcase Card -->
+          <div class="lg:col-span-6">
+            <div class="cz-feature-blue-card rounded-[28px] p-5 sm:p-7 text-white relative overflow-hidden">
+              <div class="flex items-center justify-between gap-3 mb-5">
+                <div class="flex items-center gap-3.5">
+                  <div class="cz-bot-float w-16 h-16 sm:w-20 sm:h-20 shrink-0">
+                    <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-xl">
+                      <defs>
+                        <linearGradient id="capBotBody" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stop-color="#e0f2fe"/>
+                          <stop offset="100%" stop-color="#bae6fd"/>
+                        </linearGradient>
+                      </defs>
+                      <path d="M22 60 C22 33, 98 33, 98 60" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/>
+                      <rect x="14" y="52" width="12" height="24" rx="6" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/>
+                      <rect x="94" y="52" width="12" height="24" rx="6" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/>
+                      <rect x="26" y="42" width="68" height="54" rx="26" fill="url(#capBotBody)"/>
+                      <rect x="34" y="53" width="52" height="28" rx="14" fill="#06183b"/>
+                      <circle cx="49" cy="66" r="4.5" fill="#38bdf8"/>
+                      <circle cx="71" cy="66" r="4.5" fill="#38bdf8"/>
+                      <circle cx="50.5" cy="64.5" r="1.5" fill="#ffffff"/>
+                      <circle cx="72.5" cy="64.5" r="1.5" fill="#ffffff"/>
+                      <path d="M55 74 Q60 79 65 74" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+                      <circle cx="60" cy="24" r="7" fill="#fde047"/>
+                      <line x1="60" y1="31" x2="60" y2="39" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white text-slate-900 font-black text-xs shadow-lg">
+                      <span>ආයුබෝවන්! මම CapBot</span>
+                      <span class="flex items-center gap-0.5">
+                        <span class="cz-wave-bar bg-blue-600" style="animation-delay:0s;height:10px"></span>
+                        <span class="cz-wave-bar bg-sky-500" style="animation-delay:.2s;height:14px"></span>
+                        <span class="cz-wave-bar bg-blue-600" style="animation-delay:.4s;height:9px"></span>
+                      </span>
+                    </div>
+                    <div class="text-[11px] font-bold text-sky-100 mt-1">Silero Time-Anchored Gemini Engine</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Live Subtitle Sample Preview Card Inside Hero -->
+              <div class="rounded-2xl bg-[#04122b]/85 border border-white/20 p-4 space-y-3 text-left">
+                <div class="flex items-center justify-between text-[10px] font-mono text-sky-300">
+                  <span>AUTO AUDIO DETECT &rarr; SINHALA</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">0.71s LOCKED</span>
+                </div>
+                <div class="space-y-2">
+                  <div class="p-2.5 rounded-xl bg-white/[0.06] border border-white/10">
+                    <div class="text-[10px] font-mono text-cyan-300">00:00:00,708 --&gt; 00:00:02,914</div>
+                    <div class="text-xs sm:text-sm font-extrabold text-yellow-300 mt-0.5">ආයුබෝවන්! මේ පාර විභාගයේ ICT</div>
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-white/[0.06] border border-white/10">
+                    <div class="text-[10px] font-mono text-cyan-300">00:00:02,934 --&gt; 00:00:05,029</div>
+                    <div class="text-xs sm:text-sm font-extrabold text-white mt-0.5">හදාරන ගොඩක් අය අපෙන් ඉල්ලනවා</div>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between pt-1 text-[11px] text-sky-200 font-semibold">
+                  <span>Normal Unicode + FM-Abhaya</span>
+                  <span class="text-emerald-300 font-black">1 API Call / 5 Min Clip</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
         </div>
+      </section>
+
+      <!-- LIVE SYSTEM STATUS & STATS BAR (V2RayStorm Inspired) -->
+      <section id="secStatus" class="w-full max-w-6xl mx-auto px-4 sm:px-6 pb-10">
+        <div class="cz-glass-landing rounded-3xl p-4 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+            <div class="flex items-center gap-2 text-xs sm:text-sm font-black text-white">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span id="landingLiveStatusText">All Systems Operational · PHP 8.1 + MariaDB Cloud</span>
+            </div>
+            <span class="text-[11px] font-mono text-sky-300 font-bold">v2.0 Ocean Engine</span>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-center sm:text-left">
+            <div class="p-3 rounded-2xl bg-white/[0.04] border border-white/5">
+              <div class="text-lg sm:text-2xl font-black text-sky-300">Up to 2h</div>
+              <div class="text-[11px] text-slate-300 font-medium">Full Movies Supported</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-white/[0.04] border border-white/5">
+              <div class="text-lg sm:text-2xl font-black text-cyan-300">10–18 Calls</div>
+              <div class="text-[11px] text-slate-300 font-medium">Per 2-Hour Movie Quota</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-white/[0.04] border border-white/5">
+              <div class="text-lg sm:text-2xl font-black text-blue-300">~1,000/day</div>
+              <div class="text-[11px] text-slate-300 font-medium">Free Requests Per Key</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-white/[0.04] border border-white/5">
+              <div class="text-lg sm:text-2xl font-black text-emerald-300">3 Formats</div>
+              <div class="text-[11px] text-slate-300 font-medium">Unicode · FM-Abhaya · EN</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE FORMATS & STYLE DEMO SECTION -->
+      <section id="secDemo" class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div class="text-center max-w-2xl mx-auto space-y-2">
+          <span class="text-[11px] font-black uppercase tracking-widest text-sky-300">Built for Sri Lankan Creators</span>
+          <h2 class="text-2xl sm:text-3xl font-black text-white">Real Sinhala Grammar &amp; Style</h2>
+          <p class="text-xs sm:text-sm text-sky-100/75">
+            සාමාන්‍ය robots වගේ නොවෙයි — නිවැරදි සිංහල හෝඩිය (පිල්ලම් සහ ඇලපිලි) හා Facebook/Messenger කතාබහේ ශෛලියෙන්!
+          </p>
+        </div>
+
+        <div class="cz-glass-landing rounded-3xl p-5 sm:p-7 space-y-5">
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button type="button" data-demo-tab="messenger" onclick="window.selectLandingDemoTab && window.selectLandingDemoTab('messenger')"
+              class="cz-demo-tab px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md cursor-pointer transition-all">
+              💬 Messenger Sinhala
+            </button>
+            <button type="button" data-demo-tab="legacy" onclick="window.selectLandingDemoTab && window.selectLandingDemoTab('legacy')"
+              class="cz-demo-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-sky-200 border border-white/10 cursor-pointer transition-all">
+              🎬 CapCut FM-Abhaya
+            </button>
+            <button type="button" data-demo-tab="quota" onclick="window.selectLandingDemoTab && window.selectLandingDemoTab('quota')"
+              class="cz-demo-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-sky-200 border border-white/10 cursor-pointer transition-all">
+              ⚡ Low-Quota Compression
+            </button>
+          </div>
+
+          <div data-demo-panel="messenger" class="cz-demo-panel grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-2xl bg-slate-950/70 border border-white/10 space-y-1.5">
+              <div class="text-[10px] font-black uppercase text-slate-400">English Input / Movie Dialogue</div>
+              <p class="text-sm font-semibold text-slate-200">"Hey bro, did you check the new update on Facebook? It runs so fast on phone."</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-gradient-to-br from-blue-950 to-sky-950 border border-sky-400/35 space-y-1.5">
+              <div class="text-[10px] font-black uppercase text-cyan-300">CapZone Output (Messenger Style)</div>
+              <p class="text-sm font-extrabold text-white">"මචං, ෆේස්බුක් එකේ අලුත් අප්ඩේට් එක චෙක් කරාද? ෆෝන් එකේ පට්ට ස්පීඩ් වැඩ."</p>
+            </div>
+          </div>
+
+          <div data-demo-panel="legacy" class="cz-demo-panel hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-2xl bg-slate-950/70 border border-white/10 space-y-1.5">
+              <div class="text-[10px] font-black uppercase text-sky-300">Normal Unicode (VLC / MX Player / TV)</div>
+              <p class="text-sm font-bold text-white">මචං, ෆේස්බුක් එකේ අලුත් අප්ඩේට් එක චෙක් කරාද?</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-gradient-to-br from-blue-950 to-sky-950 border border-sky-400/35 space-y-1.5">
+              <div class="text-[10px] font-black uppercase text-yellow-300">Legacy FM-Abhaya (CapCut / Premiere / AE)</div>
+              <p class="text-sm font-mono text-yellow-200">upx f*ianqla tfla wÆ;a wmafâÜ tl fpla lrdo</p>
+            </div>
+          </div>
+
+          <div data-demo-panel="quota" class="cz-demo-panel hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-2xl bg-slate-950/70 border border-white/10 space-y-1.5">
+              <div class="text-[10px] font-black uppercase text-cyan-300">Smart Silero VAD + 18kbps Opus</div>
+              <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">නිහඬ තැන් ඉවත් කර කතා කරන කොටස් පමණක් විනාඩි 6–7 ක කෑලි ලෙස යවන නිසා තත්පර ගණනකින් SRT ලැබේ.</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-gradient-to-br from-blue-950 to-sky-950 border border-sky-400/35 space-y-1.5">
+              <div class="text-[10px] font-black uppercase text-emerald-300">Quota Tracked Live in Profile</div>
+              <p class="text-xs sm:text-sm text-white leading-relaxed">ඔබගේ Profile එකේ අද භාවිතා කළ Requests, Tokens සහ ඉතිරි Free Quota සරලව බලන්න පුළුවන්.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BENTO FEATURES GRID -->
+      <section id="secFeatures" class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div class="text-center max-w-2xl mx-auto space-y-2">
+          <span class="text-[11px] font-black uppercase tracking-widest text-cyan-300">Complete Studio Toolkit</span>
+          <h2 class="text-2xl sm:text-3xl font-black text-white">Everything Creators Need in One Place</h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="cz-bento-card rounded-3xl p-5 space-y-2">
+            <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-xl">🎙️</div>
+            <h3 class="text-base font-black text-white">Auto Audio Language Detect</h3>
+            <p class="text-xs text-sky-100/75 leading-relaxed">වීඩියෝවේ කතා කරන භාෂාව ස්වයංක්‍රීයව අඳුනගෙන සිංහල හෝ English SRT සාදයි.</p>
+          </div>
+          <div class="cz-bento-card rounded-3xl p-5 space-y-2">
+            <div class="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-xl">🎞️</div>
+            <h3 class="text-base font-black text-white">2-Hour Movies Without Drift</h3>
+            <p class="text-xs text-sky-100/75 leading-relaxed">Silero VAD anchors මගින් පැය 2ක් දිග චිත්‍රපට වලත් වචන සහ වේලාව හරියටම ගැළපේ.</p>
+          </div>
+          <div class="cz-bento-card rounded-3xl p-5 space-y-2">
+            <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-xl">🔑</div>
+            <h3 class="text-base font-black text-white">Personal Key &amp; Free Quota View</h3>
+            <p class="text-xs text-sky-100/75 leading-relaxed">ඔබේ Gmail ගිණුමට අදාළ Gemini Key එක PHP + MySQL හි Save කර Quota බලාගත හැක.</p>
+          </div>
+          <div class="cz-bento-card rounded-3xl p-5 space-y-2">
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-xl">🌐</div>
+            <h3 class="text-base font-black text-white">Fast SRT Batch Translator</h3>
+            <p class="text-xs text-sky-100/75 leading-relaxed">ඕනෑම .SRT ගොනුවක් පේළි 120 බැගින් ඉක්මනින් සිංහල/English වෙත පරිවර්තනය කරයි.</p>
+          </div>
+          <div class="cz-bento-card rounded-3xl p-5 space-y-2">
+            <div class="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-xl">⬇️</div>
+            <h3 class="text-base font-black text-white">YouTube, FB &amp; TikTok Savers</h3>
+            <p class="text-xs text-sky-100/75 leading-relaxed">1080p MP4, No-Watermark TikTok සහ 320kbps MP3 එවෙලේම Preview කර බාගත කරන්න.</p>
+          </div>
+          <div class="cz-bento-card rounded-3xl p-5 space-y-2">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-xl">✂️</div>
+            <h3 class="text-base font-black text-white">File Studio &amp; BG Remover</h3>
+            <p class="text-xs text-sky-100/75 leading-relaxed">PDF/Word/Image Convert කිරීම සහ Transparent PNG cutouts එක් තැනකින් ලබාගන්න.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- HOW IT WORKS IN 3 STEPS -->
+      <section id="secSteps" class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div class="text-center space-y-2">
+          <span class="text-[11px] font-black uppercase tracking-widest text-sky-300">Instant Onboarding</span>
+          <h2 class="text-2xl sm:text-3xl font-black text-white">Start Subtitling in 3 Simple Steps</h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="cz-glass-landing rounded-3xl p-6 space-y-2">
+            <div class="text-2xl font-black text-sky-400 font-mono">01</div>
+            <h3 class="text-base font-black text-white">Continue with Gmail</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">Password මතක තබා ගැනීමක් නැහැ — ඔබේ Google ගිණුම PHP &amp; MySQL හි සුරැකේ.</p>
+          </div>
+          <div class="cz-glass-landing rounded-3xl p-6 space-y-2">
+            <div class="text-2xl font-black text-cyan-400 font-mono">02</div>
+            <h3 class="text-base font-black text-white">Add Your Free Gemini Key</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">aistudio.google.com මගින් නොමිලේ ගත් API Key එක Profile හි Verify කර Save කරන්න.</p>
+          </div>
+          <div class="cz-glass-landing rounded-3xl p-6 space-y-2">
+            <div class="text-2xl font-black text-blue-400 font-mono">03</div>
+            <h3 class="text-base font-black text-white">Upload Movie or SRT</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">තත්පර ගණනකින් Normal Unicode, FM-Abhaya හෝ English .SRT ගොනු බාගත කරන්න.</p>
+          </div>
+        </div>
+
+        <!-- Supported Editors & Players Strip -->
+        <div class="pt-3 flex flex-wrap items-center justify-center gap-2">
+          <span class="text-[11px] font-bold text-sky-200/70 mr-1">Works seamlessly with:</span>
+          <span class="px-3 py-1 rounded-full bg-white/5 border border-sky-400/20 text-[11px] font-bold text-sky-200">CapCut</span>
+          <span class="px-3 py-1 rounded-full bg-white/5 border border-sky-400/20 text-[11px] font-bold text-sky-200">Premiere Pro</span>
+          <span class="px-3 py-1 rounded-full bg-white/5 border border-sky-400/20 text-[11px] font-bold text-sky-200">After Effects</span>
+          <span class="px-3 py-1 rounded-full bg-white/5 border border-sky-400/20 text-[11px] font-bold text-sky-200">VLC Player</span>
+          <span class="px-3 py-1 rounded-full bg-white/5 border border-sky-400/20 text-[11px] font-bold text-sky-200">MX Player</span>
+          <span class="px-3 py-1 rounded-full bg-white/5 border border-sky-400/20 text-[11px] font-bold text-sky-200">Smart TVs</span>
+        </div>
+      </section>
+
+      <!-- FAQ ACCORDION -->
+      <section id="secFaq" class="w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+        <div class="text-center space-y-1.5">
+          <h2 class="text-2xl sm:text-3xl font-black text-white">Frequently Asked Questions</h2>
+          <p class="text-xs text-sky-200/75">සිංහලෙන් පහසුවෙන් දැනගන්න</p>
+        </div>
+
+        <div class="space-y-3">
+          <div class="cz-glass-landing rounded-2xl overflow-hidden">
+            <button type="button" onclick="window.toggleLandingFaq && window.toggleLandingFaq(1)"
+              class="w-full p-4 flex items-center justify-between text-left text-xs sm:text-sm font-black text-white cursor-pointer">
+              <span>පැය 2ක චිත්‍රපටයකට මගේ Free Gemini Quota ගොඩක් වැය වෙනවද?</span>
+              <span data-faq-arrow="1" class="text-sky-300 transition-transform">&#9662;</span>
+            </button>
+            <div data-faq-body="1" class="hidden px-4 pb-4 text-xs text-slate-300 leading-relaxed border-t border-white/10 pt-3">
+              නැහැ! CapZone හි Silero VAD + Opus Compression නිසා සම්පූර්ණ පැය 2ක චිත්‍රපටයකටම වැය වන්නේ Gemini Requests 10–18ක් පමණි (දිනක Free සීමාව ~1,000 Requests වේ).
+            </div>
+          </div>
+
+          <div class="cz-glass-landing rounded-2xl overflow-hidden">
+            <button type="button" onclick="window.toggleLandingFaq && window.toggleLandingFaq(2)"
+              class="w-full p-4 flex items-center justify-between text-left text-xs sm:text-sm font-black text-white cursor-pointer">
+              <span>CapCut / Premiere සඳහා Legacy FM-Abhaya සහ Normal Sinhala දෙකම ලැබේද?</span>
+              <span data-faq-arrow="2" class="text-sky-300 transition-transform">&#9662;</span>
+            </button>
+            <div data-faq-body="2" class="hidden px-4 pb-4 text-xs text-slate-300 leading-relaxed border-t border-white/10 pt-3">
+              ඔව්! ඔබ එක් වරක් Generate හෝ Translate කළ පසු Normal Unicode, FM-Abhaya Legacy සහ English පිටපත් තුනම එවෙලේම Preview කර Download කරගත හැක.
+            </div>
+          </div>
+
+          <div class="cz-glass-landing rounded-2xl overflow-hidden">
+            <button type="button" onclick="window.toggleLandingFaq && window.toggleLandingFaq(3)"
+              class="w-full p-4 flex items-center justify-between text-left text-xs sm:text-sm font-black text-white cursor-pointer">
+              <span>2GB RAM තියෙන Phone එකකින් Lag නැතිව පාවිච්චි කරන්න පුළුවන්ද?</span>
+              <span data-faq-arrow="3" class="text-sky-300 transition-transform">&#9662;</span>
+            </button>
+            <div data-faq-body="3" class="hidden px-4 pb-4 text-xs text-slate-300 leading-relaxed border-t border-white/10 pt-3">
+              ඔව්! සියලුම සැකසුම් VPS + Gemini Cloud මගින් සිදුවන අතර Mobile UI එක බර blur animations ඉවත් කර ඉතා සැහැල්ලුවෙන් නිමවා ඇත.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BOTTOM CTA BANNER -->
+      <section class="w-full max-w-5xl mx-auto px-4 sm:px-6 pb-12 pt-4">
+        <div class="cz-feature-blue-card rounded-[28px] p-6 sm:p-10 text-center space-y-4">
+          <h2 class="text-2xl sm:text-3xl font-black text-white">Ready to Create Fast Sinhala Subtitles?</h2>
+          <p class="text-xs sm:text-sm text-blue-100 max-w-lg mx-auto">
+            දැන්ම ඔබේ Gmail ගිණුමෙන් පිවිස ඔබගේ Gemini Key එක සම්බන්ධ කර වැඩ අරඹන්න!
+          </p>
+          <button type="button" onclick="window.switchLandingScreen && window.switchLandingScreen('login')"
+            class="inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-white hover:bg-sky-50 text-blue-700 font-black text-sm shadow-xl transition-transform active:scale-95 cursor-pointer">
+            <span>Sign In with Gmail</span>
+            <span>&rarr;</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- LANDING FOOTER -->
+      <footer class="border-t border-white/10 bg-[#03091a]/80">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+          <span>&copy; 2026 <b class="text-white">CapZone Studio</b> &middot; Developed by Kaveesha Theekshana</span>
+          <span class="text-sky-300 font-semibold">PHP 8.1 + MariaDB &middot; Mobile Ready</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- 🔐 B. GMAIL-ONLY LOGIN VIEW (Exact V2RayStorm Split Style in Ocean Blue + "<- Home" Back!) -->
+    <div id="landingLoginView" class="hidden relative z-10 flex-1 flex flex-col justify-center w-full max-w-5xl mx-auto px-4 py-6 sm:py-10">
+
+      <div class="mb-4 flex items-center justify-between">
+        <button type="button" onclick="window.switchLandingScreen && window.switchLandingScreen('home')"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-sky-400/25 text-xs font-bold text-white transition-colors cursor-pointer">
+          <span>&larr; Home</span>
+        </button>
+        <span class="text-[11px] font-bold text-sky-300">CapZone Account Access</span>
       </div>
 
-      <div class="flex items-center gap-2">
-        <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/15 border border-sky-400/25 text-sky-200 text-[11px] font-bold">
-          <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-          2-Hour Movie Engine
-        </span>
-        <a href="#landingSignInCard"
-          class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition-colors">
-          Sign In
-        </a>
-      </div>
-    </header>
-
-    <!-- Main Split Hero Showcase + Gmail Login Card -->
-    <main class="relative z-10 flex-1 flex items-center justify-center w-full max-w-5xl mx-auto px-4 py-5 sm:py-8">
       <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-stretch">
 
-        <!-- Right Login Card First on Small Mobile Screen for Zero-Scroll Access -->
+        <!-- Right Login Card First on Small Mobile Screen -->
         <div id="landingSignInCard" class="order-1 lg:order-2 lg:col-span-6 flex items-center">
           <div class="w-full rounded-[28px] bg-[#0a1836]/95 border border-sky-400/25 shadow-2xl p-6 sm:p-8 space-y-5">
             <div class="flex items-center justify-between">
@@ -380,19 +763,17 @@
             </div>
 
             <div>
-              <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight">Welcome back</h1>
+              <h2 class="text-2xl sm:text-3xl font-black text-white tracking-tight">Welcome back</h2>
               <p class="text-xs sm:text-sm text-sky-100/75 mt-1.5 leading-relaxed">
                 ඔබගේ Google ගිණුමෙන් පිවිස ඔබගේ පෞද්ගලික Gemini API Key එක හරහා වේගවත් සිංහල හා English SRT උපසිරැසි සාදන්න.
               </p>
             </div>
 
-            <!-- Inline Auth Status Badge -->
             <div class="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-blue-950/70 border border-sky-400/20 text-[11px] text-sky-200 font-semibold">
               <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
               <span>Gmail ගිණුම PHP &amp; MySQL Database හි සුරක්ෂිතව Save වේ</span>
             </div>
 
-            <!-- Single Pure Google Sign-In Button -->
             <button type="button" id="googleSignInBtn" onclick="window.handleGoogleLoginClick && window.handleGoogleLoginClick()"
               class="w-full py-3.5 px-5 rounded-2xl bg-white hover:bg-sky-50 active:scale-[0.98] text-slate-900 font-extrabold text-sm shadow-xl shadow-sky-900/40 transition-all flex items-center justify-center gap-3 cursor-pointer">
               <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24">
@@ -406,7 +787,6 @@
 
             <div id="landingLoginError" class="hidden p-3 rounded-xl bg-red-500/15 border border-red-400/35 text-xs text-red-200 font-semibold text-center"></div>
 
-            <!-- Mobile Highlight Strip inside Card -->
             <div class="pt-3 border-t border-white/10 grid grid-cols-3 gap-2 text-center">
               <div class="p-2 rounded-xl bg-white/[0.04]">
                 <div class="text-xs font-black text-sky-300">2 Hours</div>
@@ -428,109 +808,52 @@
           </div>
         </div>
 
-        <!-- Left Ocean Blue Feature Card (V2RayStorm-Inspired Layout in Radiant Blue!) -->
+        <!-- Left Ocean Blue Feature Card -->
         <div class="order-2 lg:order-1 lg:col-span-6 cz-feature-blue-card rounded-[28px] p-6 sm:p-8 flex flex-col justify-between text-white relative overflow-hidden">
           <div class="space-y-5 relative z-10">
             <div class="flex items-center gap-4">
-              <!-- Animated CapBot Mascot SVG (Transform-Only Float) -->
-              <div class="cz-bot-float w-20 h-20 sm:w-24 sm:h-24 shrink-0 relative flex items-center justify-center">
+              <div class="cz-bot-float w-20 h-20 shrink-0 flex items-center justify-center">
                 <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-xl">
-                  <defs>
-                    <linearGradient id="capBotBody" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stop-color="#e0f2fe"/>
-                      <stop offset="100%" stop-color="#bae6fd"/>
-                    </linearGradient>
-                  </defs>
-                  <!-- Headphone / Antenna -->
                   <path d="M22 60 C22 33, 98 33, 98 60" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/>
                   <rect x="14" y="52" width="12" height="24" rx="6" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/>
                   <rect x="94" y="52" width="12" height="24" rx="6" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/>
-                  <!-- Cloud / Pod Body -->
-                  <rect x="26" y="42" width="68" height="54" rx="26" fill="url(#capBotBody)"/>
-                  <!-- Screen Visor -->
+                  <rect x="26" y="42" width="68" height="54" rx="26" fill="#e0f2fe"/>
                   <rect x="34" y="53" width="52" height="28" rx="14" fill="#06183b"/>
-                  <!-- Cute Eyes -->
                   <circle cx="49" cy="66" r="4.5" fill="#38bdf8"/>
                   <circle cx="71" cy="66" r="4.5" fill="#38bdf8"/>
                   <circle cx="50.5" cy="64.5" r="1.5" fill="#ffffff"/>
                   <circle cx="72.5" cy="64.5" r="1.5" fill="#ffffff"/>
-                  <!-- Smile -->
                   <path d="M55 74 Q60 79 65 74" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
-                  <!-- Bottom Sound Pill -->
                   <circle cx="60" cy="24" r="7" fill="#fde047"/>
                   <line x1="60" y1="31" x2="60" y2="39" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
                 </svg>
               </div>
-
-              <!-- Speech Bubble -->
-              <div class="space-y-1.5">
-                <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white text-slate-900 font-black text-xs shadow-lg">
-                  <span>ආයුබෝවන්! මම CapBot</span>
-                  <span class="flex items-center gap-0.5">
-                    <span class="cz-wave-bar bg-blue-600" style="animation-delay:0s;height:10px"></span>
-                    <span class="cz-wave-bar bg-sky-500" style="animation-delay:.2s;height:14px"></span>
-                    <span class="cz-wave-bar bg-blue-600" style="animation-delay:.4s;height:9px"></span>
-                  </span>
+              <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white text-slate-900 font-black text-xs shadow-lg">
+                  <span>Hi! I'm CapBot 👋</span>
                 </div>
-                <p class="text-[11px] font-bold text-sky-100/90">Smart Gemini Subtitle Engine</p>
+                <p class="text-[11px] font-bold text-sky-100/90 mt-1">CapZone Subtitle Companion</p>
               </div>
             </div>
 
-            <div>
-              <h2 class="text-2xl sm:text-3xl font-black leading-tight tracking-tight">
-                Your Gateway to <span class="text-yellow-300">Fast, Accurate</span> Sinhala SRTs!
-              </h2>
-              <p class="text-xs sm:text-sm text-blue-100 mt-2 leading-relaxed">
-                පැය 2ක Movie එකක් වුවත් හඬට නිවැරදිව Time-Map වන සුපිරි සිංහල හා English උපසිරැසි තත්පර ගණනකින් ලබාගන්න.
-              </p>
-            </div>
+            <h3 class="text-2xl sm:text-3xl font-black leading-tight">Your Studio for Fast, Perfect Sinhala Subtitles!</h3>
 
             <ul class="space-y-2.5 text-xs sm:text-sm font-bold text-white/95">
-              <li class="flex items-center gap-2.5">
-                <span class="w-5 h-5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[11px] font-black shrink-0">&#10003;</span>
-                <span>Auto Language Detect &amp; Facebook Messenger Sinhala</span>
-              </li>
-              <li class="flex items-center gap-2.5">
-                <span class="w-5 h-5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[11px] font-black shrink-0">&#10003;</span>
-                <span>Normal Unicode &amp; Legacy FM-Abhaya Dual Output</span>
-              </li>
-              <li class="flex items-center gap-2.5">
-                <span class="w-5 h-5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[11px] font-black shrink-0">&#10003;</span>
-                <span>Your Personal Gemini API Key &amp; Real-Time Quota Monitor</span>
-              </li>
-              <li class="flex items-center gap-2.5">
-                <span class="w-5 h-5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[11px] font-black shrink-0">&#10003;</span>
-                <span>YouTube, FB, TikTok Savers, File Studio &amp; BG Remover</span>
-              </li>
+              <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[11px] font-black shrink-0">&#10003;</span> <span>2-Hour Movies Processed Fast &amp; Low Quota</span></li>
+              <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[11px] font-black shrink-0">&#10003;</span> <span>Messenger Sinhala + Correct Sinhala Hodiya</span></li>
+              <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[11px] font-black shrink-0">&#10003;</span> <span>Normal Unicode &amp; Legacy FM-Abhaya Output</span></li>
+              <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[11px] font-black shrink-0">&#10003;</span> <span>Personal Gemini Key &amp; Free Quota Tracking</span></li>
             </ul>
           </div>
-
-          <div class="mt-6 pt-4 border-t border-white/20 flex items-center justify-between text-[11px] text-blue-100/90 font-semibold">
+          <div class="mt-6 pt-4 border-t border-white/20 text-[11px] text-blue-100/90 font-semibold flex justify-between">
             <span>&copy; 2026 CapZone Studio</span>
-            <span>Mobile 2GB-RAM Smooth</span>
+            <span>Gmail + PHP + MySQL</span>
           </div>
         </div>
 
       </div>
-    </main>
+    </div>
 
-    <!-- Crisp 3-Step Feature Row Bottom -->
-    <section class="relative z-10 w-full max-w-5xl mx-auto px-4 pb-8">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
-        <div class="rounded-2xl bg-white/[0.04] border border-sky-400/15 p-4">
-          <div class="text-xs font-black text-sky-300 mb-1">1. One-Click Gmail Login</div>
-          <p class="text-[11px] text-slate-300 leading-relaxed">ඔබගේ Gmail ගිණුම PHP + MySQL හි සුරැකී පුද්ගලික Profile එකක් ලැබේ.</p>
-        </div>
-        <div class="rounded-2xl bg-white/[0.04] border border-sky-400/15 p-4">
-          <div class="text-xs font-black text-cyan-300 mb-1">2. Add Personal Gemini Key</div>
-          <p class="text-[11px] text-slate-300 leading-relaxed">aistudio.google.com මගින් නොමිලේ ගත් Gemini API Key එක Profile හි Save කර Quota බලන්න.</p>
-        </div>
-        <div class="rounded-2xl bg-white/[0.04] border border-sky-400/15 p-4">
-          <div class="text-xs font-black text-blue-300 mb-1">3. Fast Low-Quota SRT</div>
-          <p class="text-[11px] text-slate-300 leading-relaxed">අවම Request ගණනකින් නිවැරදි සිංහල හෝඩියේ අකුරු සහිත SRT සාදයි.</p>
-        </div>
-      </div>
-    </section>
   </div>
 
   <!-- ========================================================= -->

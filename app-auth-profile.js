@@ -19,6 +19,47 @@ function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+window.switchLandingScreen = function (screen) {
+  const home = document.getElementById('landingHomeView');
+  const login = document.getElementById('landingLoginView');
+  if (screen === 'login') {
+    if (home) home.classList.add('hidden');
+    if (login) login.classList.remove('hidden');
+  } else {
+    if (login) login.classList.add('hidden');
+    if (home) home.classList.remove('hidden');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+window.selectLandingDemoTab = function (tabKey) {
+  document.querySelectorAll('.cz-demo-tab').forEach((btn) => {
+    const active = btn.getAttribute('data-demo-tab') === tabKey;
+    btn.className = active
+      ? 'cz-demo-tab px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md cursor-pointer transition-all'
+      : 'cz-demo-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-sky-200 border border-white/10 cursor-pointer transition-all';
+  });
+  document.querySelectorAll('.cz-demo-panel').forEach((p) => {
+    const show = p.getAttribute('data-demo-panel') === tabKey;
+    p.classList.toggle('hidden', !show);
+  });
+};
+
+window.toggleLandingFaq = function (idx) {
+  document.querySelectorAll('[data-faq-body]').forEach((el) => {
+    const isTarget = el.getAttribute('data-faq-body') === String(idx);
+    const arrow = document.querySelector(`[data-faq-arrow="${el.getAttribute('data-faq-body')}"]`);
+    if (isTarget) {
+      const opening = el.classList.contains('hidden');
+      el.classList.toggle('hidden', !opening);
+      if (arrow) arrow.style.transform = opening ? 'rotate(180deg)' : 'rotate(0deg)';
+    } else {
+      el.classList.add('hidden');
+      if (arrow) arrow.style.transform = 'rotate(0deg)';
+    }
+  });
+};
+
 window.showLandingOrDashboard = function (isSignedIn) {
   const land = document.getElementById('landingAuthShell');
   const dash = document.getElementById('dashboardShell');
@@ -32,10 +73,26 @@ window.showLandingOrDashboard = function (isSignedIn) {
     document.documentElement.removeAttribute('data-cz-auth');
     if (dash) dash.classList.add('hidden');
     if (land) land.classList.remove('hidden');
+    if (typeof window.switchLandingScreen === 'function') window.switchLandingScreen('home');
     document.body.classList.remove('bg-[#f0f7ff]', 'text-slate-900');
     document.body.classList.add('bg-[#050d21]', 'text-white');
   }
 };
+
+// Ping live PHP + MariaDB backend silently to light up landing status pill
+(async function checkLandingStatus() {
+  try {
+    const fetchFn = window.originalFetch || window.fetch;
+    const r = await fetchFn(phpUrl('/php-api/health'), { cache: 'no-store' });
+    if (r && r.ok) {
+      const j = await r.json();
+      const el = document.getElementById('landingLiveStatusText');
+      if (el && j && j.success) {
+        el.textContent = `All Systems Operational · PHP ${j.php ? String(j.php).split('-')[0] : '8.1'} + MariaDB Online`;
+      }
+    }
+  } catch (_) {}
+})();
 
 window.updateUserProfileUI = function (data, jobsList) {
   if (!data || !data.email) return;
