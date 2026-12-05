@@ -7550,7 +7550,7 @@ async function runDailyTelegramBackupIfDue() {
             try {
                 await new Promise((resolve, reject) => {
                     const phpCode = `require ${JSON.stringify(phpBoot)}; $pdo = cz_db(); $out = ['exported_at'=>gmdate('c'),'users'=>$pdo->query('SELECT * FROM users')->fetchAll(),'srt_jobs'=>$pdo->query('SELECT * FROM srt_jobs ORDER BY id DESC LIMIT 500')->fetchAll()]; file_put_contents(${JSON.stringify(sqlDumpPath)}, json_encode($out, JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT));`;
-                    exec(`php -r ${JSON.stringify(phpCode)}`, { timeout: 20000 }, (err) => err ? reject(err) : resolve());
+                    require('child_process').execFile('php', ['-r', phpCode], { timeout: 20000 }, (err, _out, errOut) => err ? reject(new Error((errOut || err.message || '').trim())) : resolve());
                 });
                 if (fs.existsSync(sqlDumpPath)) {
                     await uploadMediaToTelegramBot(TELEGRAM_LOGIN_CHAT_ID, sqlDumpPath, 'document', captionSql)
