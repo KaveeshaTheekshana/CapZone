@@ -57,6 +57,7 @@ const CONFIG = {
     // 1. Ports
     PORT: parseInt(process.env.PORT || 6039, 10),
     ADMIN_PORT: parseInt(process.env.ADMIN_PORT || 6040, 10),
+    PHP_PORT: parseInt(process.env.PHP_PORT || 6045, 10),
 
     // 2. Telegram Bot & Project Backups
     TELEGRAM: {
@@ -64,6 +65,168 @@ const CONFIG = {
         PROJECTS_CHAT_ID: process.env.TELEGRAM_PROJECTS_CHAT_ID || '-1004498616218'
     }
 };
+
+function loadDotEnvVars() {
+    try {
+        const envPath = path.join(__dirname, '.env');
+        if (!fs.existsSync(envPath)) return {};
+        const out = {};
+        for (const raw of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+            const ln = raw.trim();
+            if (!ln || ln.startsWith('#') || !ln.includes('=')) continue;
+            const idx = ln.indexOf('=');
+            const k = ln.slice(0, idx).trim();
+            const v = ln.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+            if (k && !process.env[k]) process.env[k] = v;
+            out[k] = v;
+        }
+        return out;
+    } catch (_) {
+        return {};
+    }
+}
+loadDotEnvVars();
+
+function phpApiRequest(method, phpSubPath, payloadObj = null) {
+    return new Promise((resolve, reject) => {
+        const cleanPath = phpSubPath.startsWith('/php-api') ? phpSubPath : `/php-api${phpSubPath.startsWith('/') ? '' : '/'}${phpSubPath}`;
+        const bodyStr = payloadObj ? JSON.stringify(payloadObj) : '';
+        const hdrs = {
+            'Accept': 'application/json',
+            'X-CapZone-Internal': process.env.CZ_INTERNAL_SECRET || ''
+        };
+        if (bodyStr) {
+            hdrs['Content-Type'] = 'application/json';
+            hdrs['Content-Length'] = Buffer.byteLength(bodyStr);
+        }
+        const req = http.request({
+            hostname: '127.0.0.1',
+            port: CONFIG.PHP_PORT,
+            path: cleanPath,
+            method: method || 'GET',
+            headers: hdrs,
+            timeout: 15000
+        }, (resp) => {
+            let chunks = '';
+            resp.on('data', d => chunks += d.toString());
+            resp.on('end', () => {
+                try {
+                    const json = JSON.parse(chunks || '{}');
+                    resolve({ status: resp.statusCode || 500, data: json });
+                } catch (e) {
+                    reject(new Error(`Invalid PHP JSON: ${chunks.slice(0, 120)}`));
+                }
+            });
+        });
+        req.on('timeout', () => { req.destroy(new Error('PHP API timeout')); });
+        req.on('error', reject);
+        if (bodyStr) req.write(bodyStr);
+        req.end();
+    });
+}
+
+// Local-only SQLite/memory fallback ONLY when running on Windows without local PHP daemon
+const winLocalProfiles = new Map();
+function handleWinLocalPhpFallback(method, phpPath, queryObj, bodyObj) {
+    const today = new Date().toISOString().slice(0, 10);
+    const makeSafe = (u) => {
+        const k = (u.gemini_api_key || '').trim();
+        const rem = Math.max(0, 1000 - (u.api_requests_today || 0));
+        return {
+            email: u.email, name: u.name, photo_url: u.photo_url || '', auth_provider: 'google',
+            has_api_key: !!k, api_key_masked: k ? `${k.slice(0, 7)}••••••••${k.slice(-4)}` : '',
+            gemini_key_valid: !!u.gemini_key_valid && !!k,
+            srt_count: u.srt_count || 0, translate_count: u.translate_count || 0,
+            api_requests_today: u.api_requests_today || 0, api_requests_total: u.api_requests_total || 0,
+            tokens_used_today: u.tokens_used_today || 0, tokens_used_total: u.tokens_used_total || 0,
+            free_daily_limit: 1000, free_remaining_today: rem, free_used_percent: Math.min(100, Math.round(((u.api_requests_today || 0) / 1000) * 100)),
+            last_quota_status: u.last_quota_status || 'ready', last_quota_reset: today, active: true,
+        };
+    };
+    if (method === 'GET' && phpPath.startsWith('/php-api/health')) {
+        return { status: 200, data: { success: true, service: 'CapZone Local Dev Auth', users: winLocalProfiles.size } };
+    }
+    if (method === 'POST' && phpPath === '/php-api/auth-google') {
+        const em = String(bodyObj.email || '').toLowerCase().trim();
+        if (!em || !em.includes('@')) return { status: 400, data: { success: false, error: 'Valid Gmail required' } };
+        if (!winLocalProfiles.has(em)) {
+            winLocalProfiles.set(em, { email: em, name: bodyObj.name || em.split('@')[0], photo_url: bodyObj.photoUrl || '', gemini_api_key: '', gemini_key_valid: false, srt_count: 0, translate_count: 0, api_requests_today: 0, api_requests_total: 0, tokens_used_today: 0, tokens_used_total: 0, jobs: [] });
+        }
+        return { status: 200, data: { success: true, user: makeSafe(winLocalProfiles.get(em)) } };
+    }
+    if (method === 'GET' && phpPath.startsWith('/php-api/profile')) {
+        const em = String(queryObj.email || '').toLowerCase().trim();
+        const u = winLocalProfiles.get(em);
+        if (!u) return { status: 404, data: { success: false, error: 'Profile not found' } };
+        return { status: 200, data: { success: true, user: makeSafe(u), jobs: (u.jobs || []).slice(0, 15) } };
+    }
+    if (method === 'POST' && phpPath === '/php-api/save-api-key') {
+        const em = String(bodyObj.email || '').toLowerCase().trim();
+        const k = String(bodyObj.api_key || '').trim();
+        if (!winLocalProfiles.has(em)) winLocalProfiles.set(em, { email: em, name: em.split('@')[0], gemini_api_key: '', gemini_key_valid: false, srt_count: 0, translate_count: 0, api_requests_today: 0, api_requests_total: 0, tokens_used_today: 0, tokens_used_total: 0, jobs: [] });
+        const u = winLocalProfiles.get(em);
+        u.gemini_api_key = k;
+        u.gemini_key_valid = k.length >= 20;
+        return { status: 200, data: { success: true, verified: u.gemini_key_valid, user: makeSafe(u) } };
+    }
+    return { status: 404, data: { success: false, error: 'Endpoint not found' } };
+}
+
+async function resolveUserGeminiKey(email, headerKey = '') {
+    const cleanHeaderKey = String(headerKey || '').trim();
+    const normEmail = String(email || '').toLowerCase().trim();
+    if (cleanHeaderKey) {
+        return { active: true, gemini_api_key: cleanHeaderKey, source: 'header' };
+    }
+    if (!normEmail || !normEmail.includes('@') || normEmail === 'creator@capzone.top') {
+        throw Object.assign(new Error('කරුණාකර පළමුව ඔබගේ Gmail ගිණුමෙන් Sign In වී Profile හි Gemini API Key එක Add කරන්න.'), { code: 'GEMINI_KEY_REQUIRED', statusCode: 401 });
+    }
+    try {
+        const r = await phpApiRequest('POST', '/internal/get-user-key', { email: normEmail });
+        if (r.status === 404) {
+            throw Object.assign(new Error('කරුණාකර පළමුව Gmail ගිණුමෙන් පිවිස ඔබගේ Gemini API Key එක Profile හි Save කරන්න.'), { code: 'GEMINI_KEY_REQUIRED', statusCode: 401 });
+        }
+        if (r.data && r.data.active === false) {
+            throw Object.assign(new Error('Your account is deactivated by administrator.'), { code: 'ACCOUNT_DEACTIVATED', statusCode: 403 });
+        }
+        const key = String((r.data && r.data.gemini_api_key) || '').trim();
+        if (!key) {
+            throw Object.assign(new Error('කරුණාකර පළමුව ඔබගේ Profile වෙත ගොස් Gemini API Key එක Add කරන්න.'), { code: 'GEMINI_KEY_REQUIRED', statusCode: 400 });
+        }
+        return { active: true, gemini_api_key: key, source: 'sql' };
+    } catch (err) {
+        if (err.code === 'GEMINI_KEY_REQUIRED' || err.code === 'ACCOUNT_DEACTIVATED') throw err;
+        if (process.platform === 'win32' && winLocalProfiles.has(normEmail)) {
+            const u = winLocalProfiles.get(normEmail);
+            if (u.gemini_api_key) return { active: true, gemini_api_key: u.gemini_api_key, source: 'win_local' };
+        }
+        if (err.code === 'ECONNREFUSED' && process.env.GEMINI_API_KEY) {
+            return { active: true, gemini_api_key: process.env.GEMINI_API_KEY, source: 'env_dev' };
+        }
+        throw Object.assign(new Error('කරුණාකර පළමුව Profile හි Gemini API Key එක Save කරන්න.'), { code: 'GEMINI_KEY_REQUIRED', statusCode: 400 });
+    }
+}
+
+async function recordUserGeminiUsage(email, stats) {
+    const normEmail = String(email || '').toLowerCase().trim();
+    if (!normEmail || !normEmail.includes('@')) return null;
+    try {
+        const r = await phpApiRequest('POST', '/internal/record-usage', { email: normEmail, ...stats });
+        if (r && r.data && r.data.user) return r.data.user;
+    } catch (_) {
+        if (process.platform === 'win32' && winLocalProfiles.has(normEmail)) {
+            const u = winLocalProfiles.get(normEmail);
+            if (stats.job_type === 'srt_generate') u.srt_count = (u.srt_count || 0) + 1;
+            if (stats.job_type === 'srt_translate') u.translate_count = (u.translate_count || 0) + 1;
+            const reqs = Number(stats.api_requests_used || 0), toks = Number(stats.tokens_used || 0);
+            u.api_requests_today += reqs; u.api_requests_total += reqs;
+            u.tokens_used_today += toks; u.tokens_used_total += toks;
+            u.jobs.unshift({ id: Date.now(), ...stats, created_at: new Date().toISOString() });
+            return { srt_count: u.srt_count, translate_count: u.translate_count, api_requests_today: u.api_requests_today, free_daily_limit: 1000, free_remaining_today: Math.max(0, 1000 - u.api_requests_today) };
+        }
+    }
+    return null;
+}
 
 const PORT = CONFIG.PORT;
 const tgUploadLocks = new Set();
@@ -2539,7 +2702,7 @@ function extractAudioBuffer(filePath, fallbackBuffer) {
 // Approach 1: Facebook Meta MMS / Wav2Vec2 Sinhala Forced Alignment
 
 // CapZone Studio Local Speech & Sinhala Orthography Engine Runner
-function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLimit = 1, clientId) {
+function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLimit = 1, clientId, geminiApiKey = '') {
     return new Promise((resolve, reject) => {
         const pyBin = (typeof getPythonCommand === 'function') ? getPythonCommand() : (process.platform === 'win32' ? 'py' : 'python3');
         let ffmpegCmd = 'ffmpeg';
@@ -2574,7 +2737,13 @@ function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLi
         }, 12000) : null;
 
         const pythonProcess = require('child_process').spawn(pyBin, ['-u', scriptPath, audioFilePath, targetLanguage, String(wordsLimit), ffmpegCmd], {
-            env: { ...process.env, PYTHONIOENCODING: 'utf-8', MALLOC_ARENA_MAX: '2', OMP_NUM_THREADS: '2' }
+            env: {
+                ...process.env,
+                ...(geminiApiKey ? { GEMINI_API_KEY: geminiApiKey } : {}),
+                PYTHONIOENCODING: 'utf-8',
+                MALLOC_ARENA_MAX: '2',
+                OMP_NUM_THREADS: '2'
+            }
         });
         let dataStr = '';
         let errStr = '';
@@ -2643,7 +2812,11 @@ function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLi
                 }
                 if (!result) throw new Error('Invalid engine output');
                 if (result.error) {
-                    reject(new Error(result.error));
+                    const errObj = new Error(result.error);
+                    if (result.quota_status === 'invalid_key') errObj.code = 'GEMINI_INVALID_KEY';
+                    else if (result.quota_status === 'rate_limited') errObj.code = 'GEMINI_RATE_LIMIT';
+                    else if (result.quota_status === 'missing_key') errObj.code = 'GEMINI_KEY_REQUIRED';
+                    reject(errObj);
                 } else if (result.srt) {
                     resolve(result);
                 } else {
@@ -2676,7 +2849,7 @@ function isLikelyFmAbhayaLegacySrt(rawSrt) {
 }
 
 // 100% Free Local Meta NLLB-200 SRT Translation Engine Runner
-function runMmsSrtTranslateEngine(rawSrt, targetLanguage = 'Sinhala', clientId) {
+function runMmsSrtTranslateEngine(rawSrt, targetLanguage = 'Sinhala', clientId, geminiApiKey = '') {
     return new Promise((resolve, reject) => {
         const pyBin = (typeof getPythonCommand === 'function') ? getPythonCommand() : (process.platform === 'win32' ? 'py' : 'python3');
         const scriptPath = path.join(__dirname, 'mms_engine.py');
@@ -2694,7 +2867,13 @@ function runMmsSrtTranslateEngine(rawSrt, targetLanguage = 'Sinhala', clientId) 
         fs.writeFileSync(tmpSrtPath, preparedSrt, 'utf8');
 
         const pythonProcess = require('child_process').spawn(pyBin, ['-u', scriptPath, '--translate', tmpSrtPath, targetLanguage], {
-            env: { ...process.env, PYTHONIOENCODING: 'utf-8', MALLOC_ARENA_MAX: '2', OMP_NUM_THREADS: '2' }
+            env: {
+                ...process.env,
+                ...(geminiApiKey ? { GEMINI_API_KEY: geminiApiKey } : {}),
+                PYTHONIOENCODING: 'utf-8',
+                MALLOC_ARENA_MAX: '2',
+                OMP_NUM_THREADS: '2'
+            }
         });
         let dataStr = '';
         let errStr = '';
@@ -2728,7 +2907,11 @@ function runMmsSrtTranslateEngine(rawSrt, targetLanguage = 'Sinhala', clientId) 
                 if (result && result.srt) {
                     resolve(result);
                 } else {
-                    reject(new Error((result && result.error) || errStr.slice(-240) || 'Subtitle translation failed'));
+                    const errObj = new Error((result && result.error) || errStr.slice(-240) || 'Subtitle translation failed');
+                    if (result && result.quota_status === 'invalid_key') errObj.code = 'GEMINI_INVALID_KEY';
+                    else if (result && result.quota_status === 'rate_limited') errObj.code = 'GEMINI_RATE_LIMIT';
+                    else if (result && result.quota_status === 'missing_key') errObj.code = 'GEMINI_KEY_REQUIRED';
+                    reject(errObj);
                 }
             } catch (e) {
                 reject(new Error("Translation Engine error: " + (errStr.slice(-240) || dataStr.slice(-240) || e.message)));
@@ -3122,7 +3305,11 @@ function runForcedAlignment(audioFilePath, transcriptText, wordsLimit = 3, clien
                 }
                 const result = JSON.parse(jsonStr);
                 if (result.error) {
-                    reject(new Error(result.error));
+                    const errObj = new Error(result.error);
+                    if (result.quota_status === 'invalid_key') errObj.code = 'GEMINI_INVALID_KEY';
+                    else if (result.quota_status === 'rate_limited') errObj.code = 'GEMINI_RATE_LIMIT';
+                    else if (result.quota_status === 'missing_key') errObj.code = 'GEMINI_KEY_REQUIRED';
+                    reject(errObj);
                 } else if (result.srt) {
                     resolve(result);
                 } else {
@@ -3926,7 +4113,7 @@ const server = http.createServer(async (req, res) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': corsOrigin,
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS, PUT, PATCH, DELETE',
-        'Access-Control-Allow-Headers': reqAllowHeaders ? reqAllowHeaders : 'Origin, X-Requested-With, Content-Type, Accept, Authorization, Cache-Control, cache-control, Pragma, pragma, Expires, expires, If-Modified-Since, Range, x-user-email, x-api-key, x-cz-shield, x-capzone-shield, x-upload-id, x-chunk-index, cf-connecting-ip, cf-ray, *',
+        'Access-Control-Allow-Headers': reqAllowHeaders ? reqAllowHeaders : 'Origin, X-Requested-With, Content-Type, Accept, Authorization, Cache-Control, cache-control, Pragma, pragma, Expires, expires, If-Modified-Since, Range, x-user-email, x-api-key, x-gemini-api-key, x-cz-shield, x-capzone-shield, x-upload-id, x-chunk-index, cf-connecting-ip, cf-ray, *',
         'Access-Control-Allow-Credentials': 'true',
         'Access-Control-Max-Age': '86400',
         'X-Content-Type-Options': 'nosniff',
@@ -3995,6 +4182,51 @@ const server = http.createServer(async (req, res) => {
     const isInternalLocal = (clientIp === '127.0.0.1' || clientIp === '::1' || host === 'localhost' || host === '127.0.0.1');
 
     // 🛡️ STRICT API ORIGIN & ANTI-THEFT GUARD
+    // Direct PHP 8.1 + MariaDB SQL API Reverse-Proxy (/php-api/* -> 127.0.0.1:6045)
+    if (pathname.startsWith('/php-api')) {
+        if (pathname.startsWith('/php-api/internal')) {
+            res.writeHead(403, { ...headers, 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ success: false, error: 'Forbidden' }));
+        }
+        let phpBody = '';
+        req.on('data', chunk => { phpBody += chunk; });
+        req.on('end', () => {
+            const pReq = http.request({
+                hostname: '127.0.0.1',
+                port: CONFIG.PHP_PORT,
+                path: req.url,
+                method: req.method,
+                headers: {
+                    'Content-Type': req.headers['content-type'] || 'application/json',
+                    'Accept': 'application/json',
+                    ...(phpBody ? { 'Content-Length': Buffer.byteLength(phpBody) } : {})
+                },
+                timeout: 18000
+            }, (pRes) => {
+                res.writeHead(pRes.statusCode || 200, {
+                    ...headers,
+                    'Content-Type': pRes.headers['content-type'] || 'application/json',
+                    'Cache-Control': 'no-store, no-cache'
+                });
+                pRes.pipe(res);
+            });
+            pReq.on('error', (err) => {
+                if (process.platform === 'win32' && err && err.code === 'ECONNREFUSED') {
+                    let parsedBody = {};
+                    try { parsedBody = phpBody ? JSON.parse(phpBody) : {}; } catch (_) {}
+                    const fb = handleWinLocalPhpFallback(req.method, pathname, parsedUrl.query, parsedBody);
+                    res.writeHead(fb.status, { ...headers, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify(fb.data));
+                }
+                res.writeHead(502, { ...headers, 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: 'PHP SQL backend unreachable: ' + err.message }));
+            });
+            if (phpBody) pReq.write(phpBody);
+            pReq.end();
+        });
+        return;
+    }
+
     // Reject any request to /api/* from an untrusted origin, copied HTML template, or unauthorized domain
     if (pathname.startsWith('/api/')) {
         if (originHeader && !isOriginTrusted) {
@@ -5864,19 +6096,23 @@ const server = http.createServer(async (req, res) => {
             const wordsLimit = (!isNaN(rawLimit) && rawLimit >= 1 && rawLimit <= 8) ? rawLimit : 1;
             
             const reqEmail = getField(fields.email);
-            email = req.headers['x-user-email'] || reqEmail || 'creator@capzone.top';
+            email = (req.headers['x-user-email'] || reqEmail || '').toLowerCase().trim();
             const fontFormat = getField(fields.fontFormat);
             const isTargetSinhala = (targetLanguage === 'Sinhala' || targetLanguage === 'si');
             const useLegacy = fontFormat === 'legacy' || langVal === 'si-legacy' || (isTargetSinhala && fontFormat !== 'unicode' && langVal !== 'si-unicode') || getField(fields.legacyFont) === 'true' || getField(fields.useLegacy) === 'true';
 
-            const user = getUser(email);
-            if (!user.active) {
+            let userGeminiKey = '';
+            try {
+                const keyInfo = await resolveUserGeminiKey(email, req.headers['x-gemini-api-key'] || getField(fields.geminiApiKey));
+                userGeminiKey = keyInfo.gemini_api_key;
+            } catch (keyErr) {
                 cleanupUploadedFile();
-                const deactMsg = 'Your account is deactivated by administrator. Please contact support.';
-                if (clientId) sendProgress(clientId, 'Error: ' + deactMsg, 'error');
-                res.writeHead(403, { ...headers, 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ error: deactMsg, code: 'ACCOUNT_DEACTIVATED' }));
+                const stCode = keyErr.statusCode || 400;
+                if (clientId) sendProgress(clientId, keyErr.message, 'error', { code: keyErr.code || 'GEMINI_KEY_REQUIRED' });
+                res.writeHead(stCode, { ...headers, 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ error: keyErr.message, code: keyErr.code || 'GEMINI_KEY_REQUIRED' }));
             }
+            const user = getUser(email || 'creator@capzone.top');
 
             // 1. Max File Size Check (2048MB / 2GB for 2-hour+ feature films)
             if (file.size > 2048 * 1024 * 1024) {
@@ -5914,18 +6150,25 @@ const server = http.createServer(async (req, res) => {
             }
 
             // 100% Free Local Meta MMS + Neural Speech & NLLB-200 Engine (Zero External APIs)
-            console.log(`[CapZone Meta MMS Engine] Starting subtitle pipeline: ${targetLanguage} (${durationSecs}s, wordsLimit: ${wordsLimit})...`);
+            console.log(`[CapZone Gemini SRT Engine] Starting subtitle pipeline: ${targetLanguage} (${durationSecs}s, wordsLimit: ${wordsLimit})...`);
             
             let srtContent = null;
             let alignedWordsList = [];
             let bonusEnSrt = '';
             let bonusSiSrt = '';
+            let engineMeta = { api_requests_used: 0, tokens_used: 0, model_used: '', detected_language: 'auto' };
             try {
-                const mmsRes = await runMmsSubtitleEngine(file.path, targetLanguage, wordsLimit, clientId);
+                const mmsRes = await runMmsSubtitleEngine(file.path, targetLanguage, wordsLimit, clientId, userGeminiKey);
                 srtContent = mmsRes.srt;
                 bonusEnSrt = mmsRes.en_srt || '';
                 bonusSiSrt = mmsRes.si_srt || '';
                 alignedWordsList = Array.isArray(mmsRes.words) ? mmsRes.words : [];
+                engineMeta = {
+                    api_requests_used: Number(mmsRes.api_requests_used || 1),
+                    tokens_used: Number(mmsRes.tokens_used || 0),
+                    model_used: String(mmsRes.model_used || ''),
+                    detected_language: String(mmsRes.detected_language || 'auto')
+                };
             } catch (engineErr) {
                 console.error('[CapZone Speech Engine] Subtitle Generation Error:', engineErr.message);
                 throw engineErr;
@@ -5963,7 +6206,7 @@ const server = http.createServer(async (req, res) => {
             const blockMatches = srtContent.match(/\d+\s*\r?\n\d{2}:\d{2}:\d{2}[,\.]\d{3}\s*-->/g);
             const blockCount = blockMatches ? blockMatches.length : (srtContent.split('-->').length - 1);
 
-            // Increment metric only on genuine success
+            // Increment metrics in MariaDB SQL + legacy counters
             user.srt_count = (user.srt_count || 0) + 1;
             saveDB();
 
@@ -5977,7 +6220,19 @@ const server = http.createServer(async (req, res) => {
             const originalFileName = getField(fields.fileName) || getField(fields.title) || (file && (file.originalname || file.originalFilename) && (file.originalname || file.originalFilename) !== 'blob' ? (file.originalname || file.originalFilename) : null) || 'Video Subtitles';
             const cleanBaseName = originalFileName.replace(/\.[^/.]+$/, '').replace(/[^\w\s\u0D80-\u0DFF-]/g, '').trim().replace(/\s+/g, '_') || 'Subtitles';
             const safeDownloadName = ensureCapZoneDomainFileName(`${cleanBaseName}.srt`, '.srt');
-            const srtTaskInfo = logTaskToTelegram('Subtitle Studio (SRT)', { 'Target Language': targetLanguage, 'Words/Line': wordsLimit, 'File Name': safeDownloadName }, srtFilePath, email, { srt: srtContent, blocks: blockCount, filename: safeDownloadName });
+            const srtTaskInfo = logTaskToTelegram('Subtitle Studio (SRT)', { 'Target Language': targetLanguage, 'Words/Line': wordsLimit, 'File Name': safeDownloadName }, srtFilePath, email || 'creator@capzone.top', { srt: srtContent, blocks: blockCount, filename: safeDownloadName });
+            const sqlUpdatedUser = await recordUserGeminiUsage(email, {
+                job_type: 'srt_generate',
+                title: cleanBaseName,
+                source_lang: engineMeta.detected_language,
+                target_lang: targetLanguage,
+                blocks_count: blockCount,
+                duration_sec: Math.round(durationSecs || 0),
+                api_requests_used: engineMeta.api_requests_used,
+                tokens_used: engineMeta.tokens_used,
+                model_used: engineMeta.model_used,
+                quota_status: 'ready'
+            });
             
             // Clean up uploaded file
             cleanupUploadedFile();
@@ -5991,11 +6246,13 @@ const server = http.createServer(async (req, res) => {
                 blocks: blockCount, 
                 valid: true, 
                 language: targetLanguage,
+                detectedLanguage: engineMeta.detected_language,
+                usage: engineMeta,
                 projectId: srtTaskInfo ? srtTaskInfo.id : null,
                 title: cleanBaseName,
                 downloadFileName: safeDownloadName,
                 downloadUrl: `/uploads/${srtFileName}`,
-                user: {
+                user: sqlUpdatedUser || {
                     srt_count: user.srt_count
                 }
             };
@@ -6015,10 +6272,18 @@ const server = http.createServer(async (req, res) => {
         } catch (error) {
             try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch(e){}
             console.error('SRT Error:', error.message || error);
-            const userErrorMsg = `උපසිරැසි ජනනය කිරීම අසාර්ථක විය: ${error.message || 'System Error'}. කරුණාකර developer සම්බන්ධ කරගන්න: 0760246304`;
+            const isGeminiErr = error && (error.code === 'GEMINI_KEY_REQUIRED' || error.code === 'GEMINI_INVALID_KEY' || error.code === 'GEMINI_RATE_LIMIT');
+            const userErrorMsg = isGeminiErr ? error.message : `උපසිරැසි ජනනය කිරීම අසාර්ථක විය: ${error.message || 'System Error'}`;
+            if (isGeminiErr && email) {
+                await recordUserGeminiUsage(email, {
+                    job_type: 'error', title: 'Quota/Key Alert', target_lang: 'Sinhala',
+                    api_requests_used: 0, tokens_used: 0,
+                    quota_status: error.code === 'GEMINI_INVALID_KEY' ? 'invalid_key' : (error.code === 'GEMINI_RATE_LIMIT' ? 'rate_limited' : 'missing_key')
+                }).catch(() => {});
+            }
             if (clientId) {
-                srtResults.set(clientId, { status: 'error', error: userErrorMsg });
-                sendProgress(clientId, userErrorMsg, 'error');
+                srtResults.set(clientId, { status: 'error', code: error.code || '', error: userErrorMsg });
+                sendProgress(clientId, userErrorMsg, 'error', { code: error.code || '' });
             }
             if (!res.writableEnded && !res.destroyed) {
                 try {
@@ -6042,6 +6307,7 @@ const server = http.createServer(async (req, res) => {
             try {
                 const parsed = JSON.parse(body || '{}');
                 clientId = parsed.clientId;
+                const reqEmail = (req.headers['x-user-email'] || parsed.email || '').toLowerCase().trim();
                 const rawSrt = (parsed.srt || parsed.srtContent || '').replace(/^\uFEFF/, '').trim();
                 const targetLanguage = (parsed.targetLanguage || parsed.language || 'Sinhala').trim();
                 const originalFileName = (parsed.filename || parsed.fileName || parsed.title || 'Subtitles').replace(/\.srt$/i, '');
@@ -6050,12 +6316,13 @@ const server = http.createServer(async (req, res) => {
                     throw new Error("Invalid SRT content. Please provide a valid .srt file with timestamps.");
                 }
 
+                const keyInfo = await resolveUserGeminiKey(reqEmail, req.headers['x-gemini-api-key'] || parsed.geminiApiKey);
                 console.log(`[SRT Translate] Translating ${originalFileName} -> ${targetLanguage} (${rawSrt.length} chars)`);
 
                 const displayLang = targetLanguage.toLowerCase() === 'si-legacy' ? 'Sinhala (FM-Abhaya Legacy)' : (targetLanguage.toLowerCase() === 'si-unicode' ? 'Sinhala (Unicode)' : targetLanguage);
                 if (clientId) sendProgress(clientId, `CapZone Engine: Translating subtitles to ${displayLang}...`, 'processing', { step: 2, percent: 35 });
 
-                const translated = await runMmsSrtTranslateEngine(rawSrt, targetLanguage, clientId);
+                const translated = await runMmsSrtTranslateEngine(rawSrt, targetLanguage, clientId, keyInfo.gemini_api_key);
                 if (!translated || !translated.srt) {
                     throw new Error("Subtitle translation could not be completed.");
                 }
@@ -6083,6 +6350,22 @@ const server = http.createServer(async (req, res) => {
 
                 if (clientId) sendProgress(clientId, `Subtitles successfully translated to ${displayLang}!`, 'completed');
 
+                const trUsage = {
+                    api_requests_used: Number(translated.api_requests_used || 1),
+                    tokens_used: Number(translated.tokens_used || 0),
+                    model_used: String(translated.model_used || '')
+                };
+                const trUserUpdated = await recordUserGeminiUsage(reqEmail, {
+                    job_type: 'srt_translate',
+                    title: cleanBase,
+                    source_lang: 'auto',
+                    target_lang: targetLanguage,
+                    blocks_count: blockCount,
+                    duration_sec: 0,
+                    ...trUsage,
+                    quota_status: 'ready'
+                });
+
                 res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({
                     success: true,
@@ -6095,13 +6378,15 @@ const server = http.createServer(async (req, res) => {
                     title: cleanBase,
                     filename: safeDownloadFileName,
                     downloadFileName: safeDownloadFileName,
-                    downloadUrl: `/uploads/${srtDiskFileName}`
+                    downloadUrl: `/uploads/${srtDiskFileName}`,
+                    usage: trUsage,
+                    user: trUserUpdated
                 }));
             } catch (err) {
                 console.error('[SRT Translation Error]:', err.message);
-                if (clientId) sendProgress(clientId, err.message, 'error');
+                if (clientId) sendProgress(clientId, err.message, 'error', { code: err.code || '' });
                 res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ success: false, error: err.message || 'Subtitle translation failed.' }));
+                res.end(JSON.stringify({ success: false, code: err.code || '', error: err.message || 'Subtitle translation failed.' }));
             }
         });
         return;

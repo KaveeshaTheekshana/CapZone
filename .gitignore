@@ -13,3 +13,6 @@ dicts/
 *.wav
 node_modules/
 cookies.txt
+database.json
+*.log
+.venv/

@@ -1,0 +1,369 @@
+import {
+  auth,
+  loginWithGoogle,
+  getRedirectResult,
+  onAuthStateChanged,
+  signOut
+} from "./firebase-config.js";
+
+const phpUrl = (path) => `${window.API_BASE_URL || ''}${path}`;
+
+function formatCompactNum(n) {
+  const v = Number(n || 0);
+  if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+  if (v >= 1000) return (v / 1000).toFixed(1) + 'K';
+  return String(v);
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+window.showLandingOrDashboard = function (isSignedIn) {
+  const land = document.getElementById('landingAuthShell');
+  const dash = document.getElementById('dashboardShell');
+  if (isSignedIn) {
+    document.documentElement.setAttribute('data-cz-auth', 'in');
+    if (land) land.classList.add('hidden');
+    if (dash) dash.classList.remove('hidden');
+    document.body.classList.remove('bg-[#050d21]', 'text-white');
+    document.body.classList.add('bg-[#f0f7ff]', 'text-slate-900');
+  } else {
+    document.documentElement.removeAttribute('data-cz-auth');
+    if (dash) dash.classList.add('hidden');
+    if (land) land.classList.remove('hidden');
+    document.body.classList.remove('bg-[#f0f7ff]', 'text-slate-900');
+    document.body.classList.add('bg-[#050d21]', 'text-white');
+  }
+};
+
+window.updateUserProfileUI = function (data, jobsList) {
+  if (!data || !data.email) return;
+  window.currentUserData = data;
+  const uName = data.name || data.email.split('@')[0] || 'Creator';
+  const uEmail = String(data.email).toLowerCase().trim();
+  const initial = uName.charAt(0).toUpperCase();
+
+  try {
+    localStorage.setItem('capzone_user_email', uEmail);
+    localStorage.setItem('capzone_user_name', uName);
+    localStorage.setItem('capzone_cached_user_' + uEmail, JSON.stringify(data));
+  } catch (_) {}
+
+  const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setText('navProfileName', uName.split(' ')[0]);
+  setText('dashWelcomeName', uName);
+  setText('profileName', uName);
+  setText('profileEmail', uEmail);
+  setText('profileInitial', initial);
+  setText('navSrtCount', data.srt_count || 0);
+  setText('profileSrtCount', data.srt_count || 0);
+  setText('profileTranslateCount', data.translate_count || 0);
+
+  // Avatar photo vs initial
+  const navImg = document.getElementById('navAvatarImg');
+  const navInit = document.getElementById('navAvatarInit');
+  const profImg = document.getElementById('profilePhotoImg');
+  const profInit = document.getElementById('profileInitial');
+  if (data.photo_url) {
+    if (navImg) { navImg.src = data.photo_url; navImg.classList.remove('hidden'); }
+    if (navInit) navInit.classList.add('hidden');
+    if (profImg) { profImg.src = data.photo_url; profImg.classList.remove('hidden'); }
+    if (profInit) profInit.classList.add('hidden');
+  } else {
+    if (navImg) navImg.classList.add('hidden');
+    if (navInit) { navInit.textContent = initial; navInit.classList.remove('hidden'); }
+    if (profImg) profImg.classList.add('hidden');
+    if (profInit) profInit.classList.remove('hidden');
+  }
+
+  // Gemini API Key & Quota Visualization
+  const hasKey = !!data.has_api_key;
+  const keyValid = !!data.gemini_key_valid;
+  const reqToday = Number(data.api_requests_today || 0);
+  const dailyLim = Math.max(1, Number(data.free_daily_limit || 1000));
+  const remToday = Number(data.free_remaining_today ?? Math.max(0, dailyLim - reqToday));
+  const usedPct = Math.min(100, Math.round((reqToday / dailyLim) * 100));
+
+  setText('profileReqToday', `${reqToday} / ${dailyLim}`);
+  setText('profileFreeRemaining', `${remToday} Free Left`);
+  setText('profileReqTotal', formatCompactNum(data.api_requests_total || 0));
+  setText('profileTokensToday', formatCompactNum(data.tokens_used_today || 0));
+  setText('profileQuotaPct', `${usedPct}%`);
+
+  const barEl = document.getElementById('profileQuotaBar');
+  if (barEl) barEl.style.width = `${Math.max(reqToday > 0 ? 3 : 0, usedPct)}%`;
+
+  const maskedEl = document.getElementById('profileKeyMasked');
+  if (maskedEl) {
+    maskedEl.textContent = hasKey ? `Saved Key: ${data.api_key_masked || '••••••••'}` : 'No Gemini API key saved yet';
+  }
+
+  const keyBanner = document.getElementById('homeApiKeyBanner');
+  if (keyBanner) {
+    keyBanner.classList.toggle('hidden', hasKey && keyValid);
+  }
+
+  const navDot = document.getElementById('navKeyStatusDot');
+  const keyBadge = document.getElementById('profileKeyBadge');
+  const quotaBadge = document.getElementById('profileQuotaStatusBadge');
+  const statusStr = String(data.last_quota_status || 'ready');
+
+  if (hasKey && keyValid) {
+    if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+    if (keyBadge) {
+      keyBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200';
+      keyBadge.textContent = 'Verified & Active';
+    }
+  } else {
+    if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
+    if (keyBadge) {
+      keyBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200';
+      keyBadge.textContent = hasKey ? 'Verify Required' : 'Key Required';
+    }
+  }
+
+  if (quotaBadge) {
+    if (statusStr === 'rate_limited') {
+      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200';
+      quotaBadge.textContent = 'Speed Limit (Wait 30s)';
+    } else if (statusStr === 'invalid_key') {
+      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 border border-red-200';
+      quotaBadge.textContent = 'Invalid Key';
+    } else if (!hasKey) {
+      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+      quotaBadge.textContent = 'Waiting for API Key';
+    } else {
+      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200';
+      quotaBadge.textContent = 'Free Tier Healthy';
+    }
+  }
+
+  if (Array.isArray(jobsList)) {
+    window.renderProfileJobsHistory(jobsList);
+  }
+};
+
+window.renderProfileJobsHistory = function (jobs) {
+  const wrap = document.getElementById('profileJobsList');
+  if (!wrap) return;
+  if (!jobs || !jobs.length) {
+    wrap.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 font-medium">තවම සෑදූ SRT ඉතිහාසයක් නොමැත. ඔබේ පළමු වීඩියෝව හෝ .srt ගොනුව upload කරන්න!</div>`;
+    return;
+  }
+  wrap.innerHTML = jobs.map((j) => {
+    const typeLabel = j.job_type === 'srt_translate' ? 'SRT Translate' : 'Video Captions';
+    const typeCls = j.job_type === 'srt_translate' ? 'bg-cyan-100 text-cyan-800' : 'bg-blue-100 text-blue-800';
+    return `
+      <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-blue-300 transition-colors">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${typeCls}">${typeLabel}</span>
+            <span class="text-xs font-bold text-slate-900 truncate max-w-[180px] sm:max-w-xs">${escapeHtml(j.title || 'Subtitles')}</span>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-2.5">
+            <span>Target: <b>${escapeHtml(j.target_lang || 'Sinhala')}</b></span>
+            <span>Blocks: <b>${Number(j.blocks_count || 0)}</b></span>
+            <span>Requests: <b class="text-blue-700">${Number(j.api_requests_used || 0)}</b></span>
+            <span>Tokens: <b>${formatCompactNum(j.tokens_used || 0)}</b></span>
+          </div>
+        </div>
+        <button type="button" onclick="window.deleteProfileJob(${Number(j.id)})"
+          class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors cursor-pointer shrink-0">Delete</button>
+      </div>
+    `;
+  }).join('');
+};
+
+window.deleteProfileJob = async function (jobId) {
+  const email = (window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
+  if (!email || !jobId) return;
+  try {
+    const fetchFn = window.originalFetch || window.fetch;
+    await fetchFn(phpUrl('/php-api/delete-job'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, job_id: jobId })
+    });
+    window.fetchUserProfile(email);
+  } catch (_) {}
+};
+
+window.fetchUserProfile = async function (email) {
+  const uEmail = (email || window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
+  if (!uEmail || !uEmail.includes('@') || uEmail === 'creator@capzone.top' || window._isFetchingProfile) return;
+  window._isFetchingProfile = true;
+  try {
+    const fetchFn = window.originalFetch || window.fetch;
+    const res = await fetchFn(phpUrl(`/php-api/profile?email=${encodeURIComponent(uEmail)}&_t=${Date.now()}`), {
+      cache: 'no-store'
+    });
+    if (res && res.ok) {
+      const json = await res.json();
+      if (json && json.user) {
+        window.updateUserProfileUI(json.user, json.jobs || []);
+      }
+    }
+  } catch (err) {
+    console.warn('[Profile Sync]', err && err.message);
+  } finally {
+    window._isFetchingProfile = false;
+  }
+};
+
+async function syncGoogleUserToPhpSql(email, name, photoUrl) {
+  const fetchFn = window.originalFetch || window.fetch;
+  const res = await fetchFn(phpUrl('/php-api/auth-google'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: String(email).toLowerCase().trim(),
+      name: name || '',
+      photoUrl: photoUrl || '',
+      provider: 'google'
+    })
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error((data && data.error) || 'Failed to sync Gmail account with server.');
+  }
+  return data.user;
+}
+
+window.handleGoogleLoginClick = async function () {
+  const btn = document.getElementById('googleSignInBtn');
+  const errBox = document.getElementById('landingLoginError');
+  if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.orig = btn.innerHTML;
+    btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span> <span>Google සමඟ සම්බන්ධ වෙමින්...</span>`;
+  }
+  try {
+    const cred = await loginWithGoogle();
+    if (cred && cred.user && cred.user.email) {
+      const gUser = cred.user;
+      window.currentUserEmail = gUser.email.toLowerCase().trim();
+      const dbUser = await syncGoogleUserToPhpSql(gUser.email, gUser.displayName, gUser.photoURL);
+      window.updateUserProfileUI(dbUser);
+      window.showLandingOrDashboard(true);
+      window.fetchUserProfile(gUser.email);
+    }
+  } catch (err) {
+    const msg = (err && err.code === 'auth/popup-closed-by-user')
+      ? 'Sign-in අවලංගු කරන ලදී. නැවත Continue with Google ඔබන්න.'
+      : ((err && err.message) || 'Google login failed.');
+    if (errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      if (btn.dataset.orig) btn.innerHTML = btn.dataset.orig;
+    }
+  }
+};
+
+window.saveUserGeminiKey = async function (e) {
+  if (e) e.preventDefault();
+  const input = document.getElementById('profileApiKeyInput');
+  const btn = document.getElementById('profileSaveKeyBtn');
+  const email = (window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
+  const rawKey = (input ? input.value : '').trim();
+  if (!email) {
+    if (typeof window.showPopup === 'function') window.showPopup('පළමුව Google හරහා පිවිසෙන්න.', 'Login Required', 'warning');
+    return;
+  }
+  if (!rawKey) {
+    if (typeof window.showPopup === 'function') window.showPopup('කරුණාකර ඔබගේ Gemini API Key එක ඇතුළත් කරන්න.', 'API Key Required', 'warning');
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+  try {
+    const fetchFn = window.originalFetch || window.fetch;
+    const res = await fetchFn(phpUrl('/php-api/save-api-key'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, api_key: rawKey })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error((data && data.error) || 'API key verification failed');
+    }
+    if (input) input.value = '';
+    if (data.user) window.updateUserProfileUI(data.user);
+    window.fetchUserProfile(email);
+    if (typeof window.showPopup === 'function') {
+      window.showPopup('ඔබගේ Gemini API Key එක තහවුරු කර PHP/MySQL හි සුරැකුණා!', 'API Key Active', 'success');
+    }
+  } catch (err) {
+    if (typeof window.showPopup === 'function') {
+      window.showPopup(err.message || 'Key verification failed', 'Invalid API Key', 'error');
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Verify & Save Key'; }
+  }
+};
+
+window.clearUserGeminiKey = async function () {
+  const email = (window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
+  if (!email) return;
+  try {
+    const fetchFn = window.originalFetch || window.fetch;
+    const res = await fetchFn(phpUrl('/php-api/save-api-key'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, api_key: '' })
+    });
+    const data = await res.json();
+    if (data && data.user) window.updateUserProfileUI(data.user);
+    if (typeof window.showPopup === 'function') window.showPopup('API Key එක ඉවත් කරන ලදී.', 'Key Removed', 'info');
+  } catch (_) {}
+};
+
+window.handleLogout = async function () {
+  const cur = (window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
+  try {
+    localStorage.removeItem('capzone_user_email');
+    localStorage.removeItem('capzone_user_name');
+    if (cur) localStorage.removeItem('capzone_cached_user_' + cur);
+  } catch (_) {}
+  window.currentUserEmail = '';
+  window.currentUserData = null;
+  try { await signOut(auth); } catch (_) {}
+  window.showLandingOrDashboard(false);
+};
+
+// Handle Firebase redirect flows cleanly on mobile browsers
+getRedirectResult(auth).catch(() => {});
+
+onAuthStateChanged(auth, async (user) => {
+  if (user && user.email) {
+    const normEmail = user.email.toLowerCase().trim();
+    window.currentUserEmail = normEmail;
+    try {
+      const cached = localStorage.getItem('capzone_cached_user_' + normEmail);
+      if (cached) window.updateUserProfileUI(JSON.parse(cached));
+    } catch (_) {}
+    window.showLandingOrDashboard(true);
+    try {
+      const dbUser = await syncGoogleUserToPhpSql(normEmail, user.displayName, user.photoURL);
+      window.updateUserProfileUI(dbUser);
+      window.fetchUserProfile(normEmail);
+    } catch (e) {
+      console.warn('[Auth Sync]', e && e.message);
+    }
+  } else {
+    const saved = (localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
+    if (saved && saved.includes('@') && saved !== 'creator@capzone.top') {
+      window.currentUserEmail = saved;
+      try {
+        const cached = localStorage.getItem('capzone_cached_user_' + saved);
+        if (cached) window.updateUserProfileUI(JSON.parse(cached));
+      } catch (_) {}
+      window.showLandingOrDashboard(true);
+      window.fetchUserProfile(saved);
+    } else {
+      window.currentUserEmail = '';
+      window.showLandingOrDashboard(false);
+    }
+  }
+});
