@@ -676,3 +676,150 @@ onAuthStateChanged(auth, async (user) => {
     }
   }
 });
+
+// =========================================================================
+// REAL 3D WEATHER SKY BANNER SWITCHER (HOME + PROFILE)
+// =========================================================================
+(function initWeatherSkyPhotography() {
+  const SKY_CONFIG = {
+    morning: {
+      src: 'assets/sky_morning.webp',
+      scrim: 'linear-gradient(95deg, rgba(7,32,74,0.62) 0%, rgba(7,32,74,0.34) 55%, rgba(7,32,74,0.08) 100%)'
+    },
+    afternoon: {
+      src: 'assets/sky_afternoon.webp',
+      scrim: 'linear-gradient(95deg, rgba(6,38,82,0.60) 0%, rgba(6,38,82,0.32) 55%, rgba(6,38,82,0.06) 100%)'
+    },
+    evening: {
+      src: 'assets/sky_evening.webp',
+      scrim: 'linear-gradient(95deg, rgba(28,14,48,0.68) 0%, rgba(28,14,48,0.38) 55%, rgba(28,14,48,0.10) 100%)'
+    },
+    night: {
+      src: 'assets/sky_night.webp',
+      scrim: 'linear-gradient(95deg, rgba(4,12,34,0.78) 0%, rgba(4,12,34,0.46) 55%, rgba(4,12,34,0.14) 100%)'
+    }
+  };
+
+  function applyPhotoSky(phase) {
+    const safePhase = SKY_CONFIG[phase] ? phase : 'night';
+    const cfg = SKY_CONFIG[safePhase];
+    ['homeSkyImg', 'profileSkyImg'].forEach((id) => {
+      const img = document.getElementById(id);
+      if (img && img.getAttribute('src') !== cfg.src) {
+        img.setAttribute('src', cfg.src);
+      }
+    });
+    ['homeHeroScrim', 'profileHeroScrim'].forEach((id) => {
+      const scrim = document.getElementById(id);
+      if (scrim) scrim.style.background = cfg.scrim;
+    });
+  }
+
+  const origApplyWeatherSkyScene = window.applyWeatherSkyScene;
+  window.applyWeatherSkyScene = function (phase) {
+    if (typeof origApplyWeatherSkyScene === 'function') {
+      try { origApplyWeatherSkyScene.call(this, phase); } catch (_) {}
+    }
+    applyPhotoSky(phase);
+  };
+
+  applyPhotoSky(document.documentElement.getAttribute('data-cz-daytime') || 'night');
+
+  setTimeout(() => {
+    Object.values(SKY_CONFIG).forEach((cfg) => {
+      const pre = new Image();
+      pre.src = cfg.src;
+    });
+  }, 1500);
+})();
+
+// =========================================================================
+// RE-ANIMATING LANDING STATS BAR COUNTERS ON EVERY SCROLL (#secStatus)
+// =========================================================================
+(function initSecStatusCounters() {
+  const sec = document.getElementById('secStatus');
+  if (!sec) return;
+  const counters = Array.from(sec.querySelectorAll('.cz-stat-counter[data-cz-stat]'));
+  if (!counters.length) return;
+
+  let animRafId = null;
+  let isCurrentlyVisible = false;
+
+  function formatStatValue(kind, easeProgress) {
+    if (kind === 'hours') {
+      if (easeProgress <= 0) return 'Up to 0h';
+      if (easeProgress >= 1) return 'Up to 2h';
+      return 'Up to ' + (2 * easeProgress).toFixed(1) + 'h';
+    }
+    if (kind === 'calls') {
+      if (easeProgress <= 0) return '0–0 Calls';
+      if (easeProgress >= 1) return '10–18 Calls';
+      return Math.round(10 * easeProgress) + '–' + Math.round(18 * easeProgress) + ' Calls';
+    }
+    if (kind === 'quota') {
+      if (easeProgress <= 0) return '~0/day';
+      if (easeProgress >= 1) return '~1,000/day';
+      return '~' + Math.round(1000 * easeProgress).toLocaleString('en-US') + '/day';
+    }
+    if (kind === 'formats') {
+      if (easeProgress <= 0) return '0 Formats';
+      if (easeProgress >= 1) return '3 Formats';
+      return Math.round(3 * easeProgress) + ' Formats';
+    }
+    return '';
+  }
+
+  function resetToZero() {
+    if (animRafId) {
+      cancelAnimationFrame(animRafId);
+      animRafId = null;
+    }
+    counters.forEach((el) => {
+      el.textContent = formatStatValue(el.getAttribute('data-cz-stat'), 0);
+    });
+  }
+
+  function playCountUp() {
+    if (animRafId) cancelAnimationFrame(animRafId);
+    const startTs = performance.now();
+    const durationMs = 1050;
+
+    function tick(now) {
+      const linear = Math.min(1, Math.max(0, (now - startTs) / durationMs));
+      const ease = 1 - Math.pow(1 - linear, 3);
+      counters.forEach((el) => {
+        el.textContent = formatStatValue(el.getAttribute('data-cz-stat'), ease);
+      });
+      if (linear < 1) {
+        animRafId = requestAnimationFrame(tick);
+      } else {
+        animRafId = null;
+      }
+    }
+    animRafId = requestAnimationFrame(tick);
+  }
+
+  resetToZero();
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.12) {
+          if (!isCurrentlyVisible) {
+            isCurrentlyVisible = true;
+            resetToZero();
+            playCountUp();
+          }
+        } else if (!entry.isIntersecting || entry.intersectionRatio <= 0.02) {
+          if (isCurrentlyVisible) {
+            isCurrentlyVisible = false;
+            resetToZero();
+          }
+        }
+      });
+    }, { threshold: [0, 0.12, 0.25] });
+    observer.observe(sec);
+  } else {
+    playCountUp();
+  }
+})();

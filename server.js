@@ -7490,37 +7490,87 @@ server.keepAliveTimeout = 600000;
 server.headersTimeout = 605000;
 if (server.requestTimeout !== undefined) server.requestTimeout = 0;
 
-// --- Daily Database Backup to Telegram ---
-let lastBackupDate = new Date().toLocaleDateString('en-US', {timeZone: 'Asia/Colombo'});
-setInterval(() => {
-    const today = new Date().toLocaleDateString('en-US', {timeZone: 'Asia/Colombo'});
-    if (today !== lastBackupDate) {
-        lastBackupDate = today;
-        const captionUsers = `💾 <b>Daily Users DB Backup</b>\n📅 <b>Date:</b> ${today}\n\n<i>Auto-generated daily backup of users_db.json</i>`;
-        const captionProjects = `💾 <b>Daily Projects DB Backup</b>\n📅 <b>Date:</b> ${today}\n\n<i>Auto-generated daily backup of projects_db.json</i>`;
-        
-        const fs = require('fs');
-        const path = require('path');
+// --- Daily 12:00 AM (Asia/Colombo) Database Backup to Telegram ---
+const DAILY_BACKUP_STAMP_FILE = path.join(__dirname, '.last_daily_backup_date');
+function getColomboDateStr() {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' }); // YYYY-MM-DD
+}
+function getColomboTimeParts() {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    }).formatToParts(new Date());
+    const hr = parseInt(parts.find(p => p.type === 'hour')?.value || '0', 10);
+    const mn = parseInt(parts.find(p => p.type === 'minute')?.value || '0', 10);
+    return { hr, mn };
+}
+let isDailyBackupRunning = false;
+async function runDailyTelegramBackupIfDue() {
+    if (isDailyBackupRunning) return;
+    const today = getColomboDateStr();
+    let recordedDate = '';
+    try {
+        if (fs.existsSync(DAILY_BACKUP_STAMP_FILE)) {
+            recordedDate = fs.readFileSync(DAILY_BACKUP_STAMP_FILE, 'utf8').trim();
+        }
+    } catch (_) {}
+    if (recordedDate === today) return;
+
+    const { hr, mn } = getColomboTimeParts();
+    // Run at or after 00:00 AM Asia/Colombo for any day not yet backed up cleanly
+    if (hr < 0) return;
+
+    isDailyBackupRunning = true;
+    try {
+        fs.writeFileSync(DAILY_BACKUP_STAMP_FILE, today, 'utf8');
         const usersDbPath = path.join(__dirname, 'users_db.json');
         const projectsDbPath = path.join(__dirname, 'projects_db.json');
-        
+        const sqlDumpPath = path.join(__dirname, `capzone_sql_backup_${today}.json`);
+
+        const captionUsers = `💾 <b>Daily Users DB Backup (12:00 AM Auto)</b>\n📅 <b>Date:</b> ${today}\n\n<i>Auto-generated daily backup of users_db.json</i>`;
+        const captionProjects = `💾 <b>Daily Projects DB Backup (12:00 AM Auto)</b>\n📅 <b>Date:</b> ${today}\n\n<i>Auto-generated daily backup of projects_db.json</i>`;
+        const captionSql = `💾 <b>Daily Cloud SQL Backup (12:00 AM Auto)</b>\n📅 <b>Date:</b> ${today} (${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')} SLST)\n\n<i>Includes all Gmail accounts, API keys & SRT logs</i>`;
+
         if (fs.existsSync(usersDbPath)) {
-            uploadMediaToTelegramBot(TELEGRAM_LOGIN_CHAT_ID, usersDbPath, 'document', captionUsers).then(() => {
-                console.log(`[Backup] Daily users_db backup sent to Telegram for ${today}`);
-            }).catch(err => {
-                console.error(`[Backup] Failed to send users_db backup:`, err);
-            });
+            await uploadMediaToTelegramBot(TELEGRAM_LOGIN_CHAT_ID, usersDbPath, 'document', captionUsers)
+                .then(() => console.log(`[Backup] Daily users_db backup sent to Telegram for ${today}`))
+                .catch(err => console.error(`[Backup] Failed to send users_db backup:`, err));
         }
-        
         if (fs.existsSync(projectsDbPath)) {
-            uploadMediaToTelegramBot(TELEGRAM_LOGIN_CHAT_ID, projectsDbPath, 'document', captionProjects).then(() => {
-                console.log(`[Backup] Daily projects_db.json backup sent to Telegram for ${today}`);
-            }).catch(err => {
-                console.error(`[Backup] Failed to send projects_db.json backup:`, err);
-            });
+            await uploadMediaToTelegramBot(TELEGRAM_LOGIN_CHAT_ID, projectsDbPath, 'document', captionProjects)
+                .then(() => console.log(`[Backup] Daily projects_db.json backup sent to Telegram for ${today}`))
+                .catch(err => console.error(`[Backup] Failed to send projects_db.json backup:`, err));
         }
+
+        // Export full MariaDB users & srt_jobs snapshot via bootstrap.php if available
+        const phpBoot = path.join(__dirname, 'php-api', 'bootstrap.php');
+        if (fs.existsSync(phpBoot)) {
+            try {
+                await new Promise((resolve, reject) => {
+                    const phpCode = `require ${JSON.stringify(phpBoot)}; $pdo = cz_db(); $out = ['exported_at'=>gmdate('c'),'users'=>$pdo->query('SELECT * FROM users')->fetchAll(),'srt_jobs'=>$pdo->query('SELECT * FROM srt_jobs ORDER BY id DESC LIMIT 500')->fetchAll()]; file_put_contents(${JSON.stringify(sqlDumpPath)}, json_encode($out, JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT));`;
+                    exec(`php -r ${JSON.stringify(phpCode)}`, { timeout: 20000 }, (err) => err ? reject(err) : resolve());
+                });
+                if (fs.existsSync(sqlDumpPath)) {
+                    await uploadMediaToTelegramBot(TELEGRAM_LOGIN_CHAT_ID, sqlDumpPath, 'document', captionSql)
+                        .then(() => console.log(`[Backup] Daily SQL snapshot sent to Telegram for ${today}`))
+                        .catch(err => console.error(`[Backup] Failed to send SQL snapshot:`, err));
+                    try { fs.unlinkSync(sqlDumpPath); } catch (_) {}
+                }
+            } catch (sqlErr) {
+                console.warn('[Backup] SQL export skipped/failed:', sqlErr && sqlErr.message);
+            }
+        }
+    } catch (bErr) {
+        console.error('[Backup] Daily scheduler error:', bErr && bErr.message);
+    } finally {
+        isDailyBackupRunning = false;
     }
-}, 60 * 60 * 1000); // Check every hour
+}
+// Seed yesterday only if stamp doesn't exist? No: run first check 15s after boot, then check every 60 seconds!
+setTimeout(runDailyTelegramBackupIfDue, 15 * 1000);
+setInterval(runDailyTelegramBackupIfDue, 60 * 1000);
 
 
 
