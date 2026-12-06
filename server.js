@@ -1275,7 +1275,26 @@ async function probeYouTubeAvailableFormats(rawUrl) {
         }
     }
 
-    // Fallback pytubefix format probe if yt-dlp returned empty
+    // Cookie-less Tier 2 format probe: ytsdownloader.com /api/resolve (100% real downloadable heights)
+    if (byHeight.size === 0) {
+        try {
+            const yts = await httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 10000);
+            if (yts && Array.isArray(yts.formats)) {
+                if (yts.title && !title) title = String(yts.title).trim();
+                if (yts.channel && !author) author = String(yts.channel).trim();
+                if (yts.thumbnail) thumbnail = yts.thumbnail;
+                if (yts.durationSeconds && !duration) duration = Number(yts.durationSeconds);
+                for (const fm of yts.formats) {
+                    const fh = Number(fm && fm.height) || parseInt(String(fm && (fm.quality || fm.formatId) || '').replace(/[^\d]/g, ''), 10) || 0;
+                    if (fh >= 144) {
+                        byHeight.set(fh, { quality: `${fh}p`, height: fh, fps: 0, sizeBytes: 0, formatId: fm.formatId || `${fh}p` });
+                    }
+                }
+            }
+        } catch (_) { }
+    }
+
+    // Fallback pytubefix / Clipto format probe if still empty
     if (byHeight.size === 0) {
         try {
             const pyCmd = (typeof getPythonCommand === 'function') ? getPythonCommand() : (os.platform() === 'win32' ? 'python' : 'python3');
@@ -1301,7 +1320,7 @@ for s in yt.streams:
             seen[h] = {'quality': f'{h}p', 'height': h, 'fps': fps, 'sizeBytes': sz}
 print(json.dumps({'title': yt.title or '', 'author': yt.author or '', 'duration': int(yt.length or 0), 'thumb': yt.thumbnail_url or '', 'items': list(seen.values())}))
 `;
-            const pr = require('child_process').spawnSync(pyCmd, ['-c', pyProbe, targetUrl], { encoding: 'utf8', timeout: 18000, windowsHide: true });
+            const pr = require('child_process').spawnSync(pyCmd, ['-c', pyProbe, targetUrl], { encoding: 'utf8', timeout: 14000, windowsHide: true });
             if (pr.status === 0 && pr.stdout) {
                 const pd = JSON.parse(pr.stdout.trim().split('\n').pop());
                 if (pd.title && !title) title = pd.title;
@@ -1310,6 +1329,26 @@ print(json.dumps({'title': yt.title or '', 'author': yt.author or '', 'duration'
                 if (pd.thumb) thumbnail = pd.thumb;
                 for (const it of (pd.items || [])) {
                     byHeight.set(it.height, it);
+                }
+            }
+        } catch (_) { }
+    }
+
+    if (byHeight.size === 0) {
+        try {
+            const clp = await httpJsonRequest('https://www.clipto.com/api/youtube', 'POST', { url: targetUrl }, { 'Origin': 'https://www.clipto.com', 'Referer': 'https://www.clipto.com/' }, 9000);
+            if (clp && Array.isArray(clp.medias)) {
+                if (clp.title && !title) title = String(clp.title).trim();
+                for (const m of clp.medias) {
+                    const mh = Number(m && m.height) || parseInt(String(m && m.quality || '').replace(/[^\d]/g, ''), 10) || 0;
+                    if (m && m.type === 'video' && mh >= 144) {
+                        const prev = byHeight.get(mh);
+                        const fps = Number(m.fps || 0);
+                        const sz = Number(m.contentLength || 0);
+                        if (!prev || fps > prev.fps || sz > prev.sizeBytes) {
+                            byHeight.set(mh, { quality: `${mh}p`, height: mh, fps, sizeBytes: sz });
+                        }
+                    }
                 }
             }
         } catch (_) { }
@@ -3410,9 +3449,8 @@ async function downloadSocialMediaWithYtDlp(videoUrl, format = 'video', clientId
     const attempts = [];
     if (warpUp) attempts.push(() => runYtDlpAttempt(true, [], false));
     attempts.push(() => runYtDlpAttempt(false, [], false));
-    if (isYouTubeUrl) {
-        attempts.push(() => runYtDlpAttempt(warpUp, ['--extractor-args', 'youtube:player_client=android_vr,web_safari,tv'], false));
-        if (cookieFile) attempts.push(() => runYtDlpAttempt(warpUp, [], true));
+    if (isYouTubeUrl && cookieFile) {
+        attempts.push(() => runYtDlpAttempt(warpUp, [], true));
     }
 
     let lastErr = null;
@@ -3421,13 +3459,112 @@ async function downloadSocialMediaWithYtDlp(videoUrl, format = 'video', clientId
             return await runFn();
         } catch (err) {
             lastErr = err;
+            const errLow = String(err.stderr || err.message || '').toLowerCase();
             console.warn('[Media Downloader Attempt Note]:', String(err.message || '').slice(0, 180));
+            // Do not waste 10s on duplicate IP retries when YouTube returns a bot check — move fast to cookie-less relay engines
+            if (isYouTubeUrl && (errLow.includes('not a bot') || errLow.includes('sign in to confirm') || errLow.includes('login_required'))) {
+                break;
+            }
         }
     }
 
-    // Cookie-less YouTube Multi-Tier Fallbacks (pytubefix -> Nayan / Clipto CDN -> Piped)
+    // Cookie-less YouTube Multi-Tier Fallbacks (ytsdownloader / Nayan -> pytubefix -> Clipto -> Piped)
     if (isYouTubeUrl) {
         const timestamp = Date.now();
+        const saveExternalToFile = (streamUrl, destPath, redirects = 0) => new Promise((res, rej) => {
+            if (redirects > 4) return rej(new Error('Too many redirects'));
+            const mod = streamUrl.startsWith('https') ? https : http;
+            const req = mod.get(streamUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36' }, timeout: 90000 }, (r) => {
+                if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) {
+                    r.resume();
+                    return saveExternalToFile(new URL(r.headers.location, streamUrl).toString(), destPath, redirects + 1).then(res, rej);
+                }
+                if (r.statusCode < 200 || r.statusCode >= 300) { r.resume(); return rej(new Error('HTTP ' + r.statusCode)); }
+                const ws = fs.createWriteStream(destPath);
+                r.pipe(ws);
+                ws.on('finish', () => fs.existsSync(destPath) && fs.statSync(destPath).size > 4096 ? res(destPath) : rej(new Error('Small file')));
+                ws.on('error', rej);
+            });
+            req.on('error', rej);
+            req.on('timeout', () => { req.destroy(); rej(new Error('timeout')); });
+        });
+
+        // Fallback Tier 1: ytsdownloader.com (/api/resolve + /api/prepare) — 100% Cookie-less 1080p/720p/480p/360p/240p
+        try {
+            if (clientId) sendProgress(clientId, 'Step 2: Extracting cookie-less HD YouTube stream...', 'processing');
+            const yts = await httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 12000);
+            if (yts && yts.videoId && Array.isArray(yts.formats) && yts.formats.length > 0) {
+                const ytsTitle = yts.title || 'YouTube_Media';
+                const sortedFmts = yts.formats.slice().sort((a, b) => (Number(b.height) || 0) - (Number(a.height) || 0));
+                if (format === 'audio') {
+                    // Try Nayan MP3 direct first, else convert fastest MP4 via ffmpeg at requested bitrate
+                    try {
+                        const nay = await httpJsonRequest(`https://nayan-video-downloader.vercel.app/ytdown?url=${encodeURIComponent(targetUrl)}`, 'GET', null, {}, 12000);
+                        const audUrl = nay && nay.status && nay.data && nay.data.audio;
+                        if (audUrl && String(quality).includes('192')) {
+                            const mp3Out = path.join(uploadDir, `social_${timestamp}_yt.mp3`);
+                            await saveExternalToFile(audUrl, mp3Out);
+                            return { filePath: mp3Out, fileName: path.basename(mp3Out), downloadUrl: `/uploads/${path.basename(mp3Out)}`, title: ytsTitle };
+                        }
+                    } catch (_) { }
+                }
+                const picked = (format === 'audio')
+                    ? sortedFmts[sortedFmts.length - 1]
+                    : (sortedFmts.find(f => (Number(f.height) || 0) <= hTarget) || sortedFmts[sortedFmts.length - 1]);
+                if (picked && picked.formatId) {
+                    let prep = await httpJsonRequest('https://ytsdownloader.com/api/prepare', 'POST', { videoId: yts.videoId, formatId: picked.formatId }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 15000);
+                    for (let poll = 0; poll < 20 && prep && prep.status !== 'ready' && prep.status !== 'failed' && prep.job; poll++) {
+                        await new Promise(r => setTimeout(r, 2500));
+                        prep = await httpJsonRequest(`https://ytsdownloader.com/api/prepare?job=${encodeURIComponent(prep.job)}`, 'GET', null, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 15000);
+                    }
+                    let streamPath = prep && (prep.url || prep.downloadUrl || (prep.token ? `/api/download?v=${encodeURIComponent(yts.videoId)}&quality=${encodeURIComponent(picked.formatId)}&t=${encodeURIComponent(prep.token)}` : ''));
+                    if (streamPath) {
+                        if (streamPath.startsWith('/')) streamPath = `https://ytsdownloader.com${streamPath}`;
+                        if (format === 'audio') {
+                            const rawVid = path.join(uploadDir, `yt_aud_src_${timestamp}.mp4`);
+                            const finalMp3 = path.join(uploadDir, `social_${timestamp}_yt.mp3`);
+                            await saveExternalToFile(streamPath, rawVid);
+                            const br = String(quality).includes('128') ? '128k' : (String(quality).includes('192') ? '192k' : '320k');
+                            await new Promise((rOk, rErr) => {
+                                require('child_process').spawn(ffBin, ['-y', '-i', rawVid, '-vn', '-c:a', 'libmp3lame', '-b:a', br, finalMp3], { windowsHide: true })
+                                    .on('close', c => c === 0 && fs.existsSync(finalMp3) ? rOk() : rErr(new Error('MP3 encode fail')));
+                            });
+                            try { fs.unlinkSync(rawVid); } catch (_) { }
+                            return { filePath: finalMp3, fileName: path.basename(finalMp3), downloadUrl: `/uploads/${path.basename(finalMp3)}`, title: ytsTitle };
+                        } else {
+                            const outMp4 = path.join(uploadDir, `social_${timestamp}_yt.mp4`);
+                            await saveExternalToFile(streamPath, outMp4);
+                            return { filePath: outMp4, fileName: path.basename(outMp4), downloadUrl: `/uploads/${path.basename(outMp4)}`, title: ytsTitle };
+                        }
+                    }
+                }
+            }
+        } catch (ytsErr) {
+            console.warn('[YouTube ytsdownloader fallback note]:', ytsErr.message);
+        }
+
+        // Fallback Tier 2 (from index.js): Nayan /ytdown & /alldown
+        try {
+            const nay = await httpJsonRequest(`https://nayan-video-downloader.vercel.app/ytdown?url=${encodeURIComponent(targetUrl)}`, 'GET', null, {}, 14000);
+            const nd = nay && nay.status && nay.data ? nay.data : null;
+            if (nd) {
+                const nTitle = nd.title || 'YouTube_Media';
+                if (format === 'audio' && nd.audio) {
+                    const rawA = path.join(uploadDir, `yt_nay_${timestamp}.mp3`);
+                    await saveExternalToFile(nd.audio, rawA);
+                    return { filePath: rawA, fileName: path.basename(rawA), downloadUrl: `/uploads/${path.basename(rawA)}`, title: nTitle };
+                }
+                const candUrl = hTarget <= 360 ? (nd.video || nd.video_hd) : (nd.video_hd || nd.video);
+                if (candUrl) {
+                    const outV = path.join(uploadDir, `social_${timestamp}_nay.mp4`);
+                    await saveExternalToFile(candUrl, outV);
+                    return { filePath: outV, fileName: path.basename(outV), downloadUrl: `/uploads/${path.basename(outV)}`, title: nTitle };
+                }
+            }
+        } catch (nErr) {
+            console.warn('[YouTube Nayan fallback note]:', nErr.message);
+        }
+
         const pyCmd = (typeof getPythonCommand === 'function') ? getPythonCommand() : (os.platform() === 'win32' ? 'python' : 'python3');
         const qTarget = String(quality || (format === 'audio' ? '320k' : '1080p'));
         const pyFallbackScript = `
@@ -3480,7 +3617,7 @@ else:
 `;
         try {
             const pyRes = require('child_process').spawnSync(pyCmd, ['-c', pyFallbackScript, targetUrl, format, qTarget, String(timestamp), uploadDir, ffBin], {
-                encoding: 'utf8', timeout: 60000, windowsHide: true
+                encoding: 'utf8', timeout: 45000, windowsHide: true
             });
             if (pyRes.status === 0 && pyRes.stdout) {
                 const info = JSON.parse(pyRes.stdout.trim().split('\n').pop());
@@ -3492,24 +3629,6 @@ else:
         } catch (pyErr) {
             console.warn('[YouTube pytubefix fallback note]:', pyErr.message);
         }
-
-        const saveExternalToFile = (streamUrl, destPath, redirects = 0) => new Promise((res, rej) => {
-            if (redirects > 4) return rej(new Error('Too many redirects'));
-            const mod = streamUrl.startsWith('https') ? https : http;
-            const req = mod.get(streamUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36' }, timeout: 45000 }, (r) => {
-                if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) {
-                    r.resume();
-                    return saveExternalToFile(new URL(r.headers.location, streamUrl).toString(), destPath, redirects + 1).then(res, rej);
-                }
-                if (r.statusCode < 200 || r.statusCode >= 300) { r.resume(); return rej(new Error('HTTP ' + r.statusCode)); }
-                const ws = fs.createWriteStream(destPath);
-                r.pipe(ws);
-                ws.on('finish', () => fs.existsSync(destPath) && fs.statSync(destPath).size > 4096 ? res(destPath) : rej(new Error('Small file')));
-                ws.on('error', rej);
-            });
-            req.on('error', rej);
-            req.on('timeout', () => { req.destroy(); rej(new Error('timeout')); });
-        });
 
         try {
             const clipto = await httpJsonRequest('https://www.clipto.com/api/youtube', 'POST', { url: targetUrl }, { 'Origin': 'https://www.clipto.com', 'Referer': 'https://www.clipto.com/' }, 14000);
