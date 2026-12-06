@@ -8,7 +8,7 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 const dns = require('dns');
-try { dns.setServers(['8.8.8.8', '1.1.1.1']); } catch(e){}
+try { dns.setServers(['8.8.8.8', '1.1.1.1']); } catch (e) { }
 const { exec, execSync } = require('child_process');
 
 // =====================================================================
@@ -35,7 +35,7 @@ if (process.argv.indexOf('--daemon') !== -1 && !process.env.pm_id) {
             console.error("Failed to install PM2 globally. Please install it manually.");
         }
     }
-    
+
     console.log("Starting server with PM2...");
     try {
         execSync('pm2 start server.js --name "sinhalasub"', { stdio: 'inherit' });
@@ -276,7 +276,7 @@ if (fs.existsSync(path.join(__dirname, 'admin.js'))) {
         const adminProcess = fork(path.join(__dirname, 'admin.js'));
         adminProcess.on('error', (err) => console.error('Failed to start admin.js:', err.message));
         console.log("=> Auto-started admin.js backend on Port " + CONFIG.ADMIN_PORT);
-    } catch(e) {
+    } catch (e) {
         console.error('Could not auto-start admin.js:', e.message);
     }
 }
@@ -298,7 +298,7 @@ try {
         if (staticFfmpeg && fs.existsSync(staticFfmpeg)) {
             ffmpegPath = staticFfmpeg;
             if (process.platform !== 'win32') {
-                try { fs.chmodSync(ffmpegPath, '755'); } catch (err) {}
+                try { fs.chmodSync(ffmpegPath, '755'); } catch (err) { }
             }
             console.log("[FFmpeg] ffmpeg-static verified at", ffmpegPath);
         }
@@ -310,7 +310,7 @@ try {
             if (staticFfmpeg && fs.existsSync(staticFfmpeg)) {
                 ffmpegPath = staticFfmpeg;
                 if (process.platform !== 'win32') {
-                    try { fs.chmodSync(ffmpegPath, '755'); } catch (err) {}
+                    try { fs.chmodSync(ffmpegPath, '755'); } catch (err) { }
                 }
             }
         } catch (err) {
@@ -332,13 +332,13 @@ try {
         if (ffmpegPath) {
             ffmpeg.setFfmpegPath(ffmpegPath);
         }
-    } catch (err) {}
+    } catch (err) { }
 }
 
 // Auto-verify Meta MMS Forced Alignment & Python package environment
 function getPythonCommand() {
     const isWin = process.platform === 'win32';
-    const venvPython = isWin 
+    const venvPython = isWin
         ? path.join(__dirname, '.venv', 'Scripts', 'python.exe')
         : path.join(__dirname, '.venv', 'bin', 'python');
     if (fs.existsSync(venvPython)) {
@@ -395,7 +395,7 @@ try {
     try {
         require('child_process').execSync('npm install axios', { stdio: 'inherit' });
         axios = require('axios');
-    } catch (err) {}
+    } catch (err) { }
 }
 
 // Auto-install form-data if missing
@@ -407,7 +407,7 @@ try {
     try {
         require('child_process').execSync('npm install form-data', { stdio: 'inherit' });
         FormData = require('form-data');
-    } catch (err) {}
+    } catch (err) { }
 }
 
 // MovieStream MongoDB Atlas tracking has been migrated to admin.js
@@ -585,13 +585,13 @@ function loadSecConfig() {
             const parsed = JSON.parse(fs.readFileSync(SEC_CONFIG_FILE, 'utf8'));
             secConfig = { ...secConfig, ...parsed };
         }
-    } catch(e){}
+    } catch (e) { }
     return secConfig;
 }
 function saveSecConfig() {
     try {
         fs.writeFileSync(SEC_CONFIG_FILE, JSON.stringify(secConfig, null, 2), 'utf8');
-    } catch(e){}
+    } catch (e) { }
 }
 loadSecConfig();
 
@@ -609,11 +609,11 @@ async function verifyCloudflareTurnstile(token, clientIp) {
     const effectiveSiteKey = process.env.TURNSTILE_SITE_KEY || secConfig.turnstile_site_key || '0x4AAAAAAFTt3WlfzARJ26K-';
     const effectiveSecretKey = process.env.TURNSTILE_SECRET_KEY || secConfig.turnstile_secret_key || '0x4AAAAAAFTt3U2RtbiQ1cySHwDXIy27MmE';
 
-    const isTestOrEasyMode = secConfig.turnstile_mode === 'easy' || 
-                             effectiveSiteKey.startsWith('1x') || 
-                             effectiveSiteKey.startsWith('2x') || 
-                             effectiveSiteKey.startsWith('3x') || 
-                             effectiveSecretKey.startsWith('1x');
+    const isTestOrEasyMode = secConfig.turnstile_mode === 'easy' ||
+        effectiveSiteKey.startsWith('1x') ||
+        effectiveSiteKey.startsWith('2x') ||
+        effectiveSiteKey.startsWith('3x') ||
+        effectiveSecretKey.startsWith('1x');
 
     if (isTestOrEasyMode || token.startsWith('cf_test_') || token.startsWith('cf_token_')) {
         return { success: true, verified: true, isTestMode: true };
@@ -698,7 +698,7 @@ function isAllowedOrigin(originHeader) {
         if (u.protocol === 'file:') return true;
         if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
         return isAllowedHost(u.hostname, u.port);
-    } catch(e) {
+    } catch (e) {
         return false;
     }
 }
@@ -724,11 +724,11 @@ function verifyShieldToken(token, ip) {
         const [tokenIp, timeStr, nonce] = payloadStr.split('|');
         const expectedSig = crypto.createHmac('sha256', CZ_SEC_SALT).update(payloadStr).digest('hex').substring(0, 32);
         if (expectedSig !== parts[1]) return false;
-        
+
         const timestamp = parseInt(timeStr, 10);
         if (isNaN(timestamp) || Date.now() - timestamp > 60 * 60 * 1000) return false; // 1 hour TTL
         return true;
-    } catch(e) {
+    } catch (e) {
         return false;
     }
 }
@@ -775,7 +775,7 @@ function getEmailConfig() {
         try {
             const fileData = JSON.parse(fs.readFileSync(EMAIL_CONFIG_FILE, 'utf8'));
             cfg = { ...cfg, ...fileData };
-        } catch (e) {}
+        } catch (e) { }
     }
     return cfg;
 }
@@ -967,10 +967,10 @@ function generateOtpEmailHtml({ otp, type = 'signup', name = '' }) {
 
 async function sendCapzoneOtpEmail({ to, otp, type = 'signup', name = '' }) {
     const isSignup = (type === 'signup');
-    const subject = isSignup 
-        ? `[CapZone] Your Account Verification Code: ${otp}` 
+    const subject = isSignup
+        ? `[CapZone] Your Account Verification Code: ${otp}`
         : `[CapZone] Your Password Reset OTP: ${otp}`;
-    
+
     const htmlContent = generateOtpEmailHtml({ otp, type, name });
     const cfg = getEmailConfig();
 
@@ -1057,25 +1057,25 @@ async function ensureYtDlp() {
     if (fs.existsSync(ytDlpPath)) {
         try {
             const stats = fs.statSync(ytDlpPath);
-            if (stats.size > 1024 * 1024) { 
+            if (stats.size > 1024 * 1024) {
                 console.log(`yt-dlp found and verified at ${ytDlpPath}.`);
                 return;
             } else {
-                try { fs.unlinkSync(ytDlpPath); } catch (e) {}
+                try { fs.unlinkSync(ytDlpPath); } catch (e) { }
             }
-        } catch (e) {}
+        } catch (e) { }
     }
-    const url = isWin 
+    const url = isWin
         ? `https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe`
-        : (os.platform() === 'darwin' 
-            ? `https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos` 
+        : (os.platform() === 'darwin'
+            ? `https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos`
             : `https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp`);
-    
+
     return new Promise((resolve, reject) => {
         try {
             console.log("Using curl to download yt-dlp...");
             execSync(`curl -L -o "${ytDlpPath}" "${url}"`, { stdio: 'inherit' });
-            if (!isWin) try { fs.chmodSync(ytDlpPath, '755'); } catch (e) {}
+            if (!isWin) try { fs.chmodSync(ytDlpPath, '755'); } catch (e) { }
             console.log("yt-dlp downloaded and installed successfully via curl!");
             resolve();
         } catch (e) {
@@ -1085,6 +1085,280 @@ async function ensureYtDlp() {
     });
 }
 ensureYtDlp().catch(err => console.error("Failed to download yt-dlp:", err.message));
+
+// 2.1 Cookie-less YouTube & High-Quality Social Stream Helpers (WARP + Deno + Clipto/TikWM)
+let _cachedWarpUp = null;
+let _cachedWarpCheckedAt = 0;
+
+function isWarpProxyAvailable() {
+    if (process.env.DISABLE_WARP_PROXY === '1') return Promise.resolve(false);
+    if (_cachedWarpUp !== null && (Date.now() - _cachedWarpCheckedAt) < 15000) {
+        return Promise.resolve(_cachedWarpUp);
+    }
+    return new Promise((resolve) => {
+        const net = require('net');
+        const sock = net.createConnection({ host: '127.0.0.1', port: 40000 });
+        let settled = false;
+        const done = (ok) => {
+            if (settled) return;
+            settled = true;
+            _cachedWarpUp = ok;
+            _cachedWarpCheckedAt = Date.now();
+            try { sock.destroy(); } catch (_) { }
+            resolve(ok);
+        };
+        sock.setTimeout(350);
+        sock.once('connect', () => done(true));
+        sock.once('timeout', () => done(false));
+        sock.once('error', () => done(false));
+    });
+}
+
+function getResolvedYtDlpCmd() {
+    if (process.env.YTDLP_PATH && fs.existsSync(process.env.YTDLP_PATH)) return process.env.YTDLP_PATH;
+    if (fs.existsSync('/usr/local/bin/yt-dlp')) return '/usr/local/bin/yt-dlp';
+    if (fs.existsSync('/usr/bin/yt-dlp')) return '/usr/bin/yt-dlp';
+    if (typeof ytDlpPath !== 'undefined' && fs.existsSync(ytDlpPath)) return ytDlpPath;
+    return 'yt-dlp';
+}
+
+function getYtDlpJsRuntimeArg() {
+    if (process.env.DENO_PATH && fs.existsSync(process.env.DENO_PATH)) return `deno:${process.env.DENO_PATH}`;
+    for (const p of ['/usr/local/bin/deno', '/root/.deno/bin/deno', '/usr/bin/deno']) {
+        if (fs.existsSync(p)) return `deno:${p}`;
+    }
+    if (fs.existsSync('/usr/bin/node')) return 'node:/usr/bin/node';
+    return 'node';
+}
+
+function httpJsonRequest(urlStr, method = 'GET', bodyObj = null, extraHeaders = {}, timeoutMs = 12000) {
+    return new Promise((resolve, reject) => {
+        try {
+            const u = new URL(urlStr);
+            const mod = u.protocol === 'https:' ? https : http;
+            const bodyStr = bodyObj ? JSON.stringify(bodyObj) : null;
+            const hdrs = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept': 'application/json, text/plain, */*',
+                ...extraHeaders
+            };
+            if (bodyStr) {
+                hdrs['Content-Type'] = 'application/json';
+                hdrs['Content-Length'] = Buffer.byteLength(bodyStr);
+            }
+            const req = mod.request({
+                hostname: u.hostname,
+                port: u.port || (u.protocol === 'https:' ? 443 : 80),
+                path: u.pathname + u.search,
+                method,
+                headers: hdrs,
+                timeout: timeoutMs
+            }, (res) => {
+                let raw = '';
+                res.on('data', c => raw += c);
+                res.on('end', () => {
+                    try { resolve(JSON.parse(raw)); } catch (_) { resolve(null); }
+                });
+            });
+            req.on('error', reject);
+            req.on('timeout', () => { req.destroy(); reject(new Error('Request timeout')); });
+            if (bodyStr) req.write(bodyStr);
+            req.end();
+        } catch (err) { reject(err); }
+    });
+}
+
+function probeVideoQualityLabel(filePath, format = 'video') {
+    return new Promise((resolve) => {
+        if (!filePath || !fs.existsSync(filePath)) return resolve('');
+        const ffProbeBin = (typeof ffmpegPath !== 'undefined' && ffmpegPath && fs.existsSync(ffmpegPath)) ? ffmpegPath : 'ffmpeg';
+        exec(`"${ffProbeBin}" -i "${filePath}"`, { windowsHide: true }, (_e, _out, errOut) => {
+            const log = errOut || '';
+            if (format === 'audio') {
+                const bm = log.match(/Audio:.*?,\s*(\d+)\s*kb\/s/i) || log.match(/bitrate:\s*(\d+)\s*kb\/s/i);
+                resolve(bm ? `${bm[1]}kbps MP3 Audio` : '');
+            } else {
+                const dm = log.match(/Video:.*?,\s*(\d{3,4})x(\d{3,4})/i);
+                if (dm) {
+                    const w = parseInt(dm[1], 10), h = parseInt(dm[2], 10);
+                    const qName = Math.min(w, h) >= 2160 ? '4K' : (Math.min(w, h) >= 1440 ? '2K' : `${h}p`);
+                    resolve(`${qName} (${w}x${h}) MP4`);
+                } else {
+                    resolve('');
+                }
+            }
+        });
+    });
+}
+
+function parseQualityHeightTarget(qRaw) {
+    const q = String(qRaw || '1080').toLowerCase();
+    if (q.includes('2160') || q.includes('4k') || q.includes('max')) return 2160;
+    if (q.includes('1440') || q.includes('2k')) return 1440;
+    if (q.includes('1080')) return 1080;
+    if (q.includes('720')) return 720;
+    if (q.includes('480')) return 480;
+    if (q.includes('360')) return 360;
+    if (q.includes('240')) return 240;
+    if (q.includes('144')) return 144;
+    const m = q.match(/(\d{3,4})/);
+    return m ? Math.min(2160, Math.max(144, parseInt(m[1], 10))) : 1080;
+}
+
+function formatResolutionLabel(height, fps = 0, sizeBytes = 0) {
+    const base = height >= 2160 ? '2160p (4K UHD)'
+        : height >= 1440 ? '1440p (2K QHD)'
+        : height >= 1080 ? '1080p Full HD'
+        : height >= 720 ? '720p HD'
+        : height >= 480 ? '480p SD'
+        : `${height}p`;
+    const fpsTag = (fps && Number(fps) >= 50) ? ` ${Math.round(Number(fps))}fps` : '';
+    const mbTag = (sizeBytes && Number(sizeBytes) > 1024 * 1024) ? ` · ~${Math.round(Number(sizeBytes) / (1024 * 1024))}MB` : '';
+    return `${base}${fpsTag}${mbTag}`;
+}
+
+async function probeYouTubeAvailableFormats(rawUrl) {
+    const ytMatch = String(rawUrl || '').trim().match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|shorts\/|live\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
+    if (!ytMatch) throw new Error('Invalid YouTube URL');
+    const videoId = ytMatch[1];
+    const targetUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const ytDlpCmd = getResolvedYtDlpCmd();
+    const jsRuntime = getYtDlpJsRuntimeArg();
+    const warpUp = await isWarpProxyAvailable();
+
+    const runDumpJson = (useWarp, clientArgs = []) => new Promise((resolve) => {
+        const args = ['--dump-single-json', '--no-warnings', '--no-check-certificates', '--no-playlist', '--skip-download', '--force-ipv4'];
+        if (jsRuntime) args.push('--js-runtimes', jsRuntime);
+        if (useWarp) args.push('--proxy', 'socks5h://127.0.0.1:40000');
+        if (clientArgs.length) args.push(...clientArgs);
+        args.push(targetUrl);
+        require('child_process').execFile(ytDlpCmd, args, { timeout: 22000, maxBuffer: 1024 * 1024 * 10 }, (err, stdout) => {
+            if (err || !stdout) return resolve(null);
+            try { resolve(JSON.parse(stdout.trim().split('\n').pop())); } catch (_) { resolve(null); }
+        });
+    });
+
+    let info = null;
+    if (warpUp) info = await runDumpJson(true);
+    if (!info) info = await runDumpJson(false);
+    if (!info) info = await runDumpJson(warpUp, ['--extractor-args', 'youtube:player_client=android_vr,web_safari,tv']);
+
+    let title = (info && info.title) || '';
+    let author = (info && (info.uploader || info.channel)) || '';
+    let thumbnail = (info && info.thumbnail) || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    let duration = (info && Number(info.duration)) || 0;
+    const byHeight = new Map();
+
+    if (info && Array.isArray(info.formats)) {
+        let bestAudioBytes = 0;
+        for (const f of info.formats) {
+            if (f && (!f.vcodec || f.vcodec === 'none') && f.acodec && f.acodec !== 'none') {
+                const ab = Number(f.filesize || f.filesize_approx || 0);
+                if (ab > bestAudioBytes) bestAudioBytes = ab;
+            }
+        }
+        const stdBuckets = [2160, 1440, 1080, 720, 480, 360, 240, 144];
+        for (const f of info.formats) {
+            if (!f || !f.vcodec || f.vcodec === 'none') continue;
+            const rawH = Number(f.height || 0);
+            const rawW = Number(f.width || 0);
+            const effH = Math.max(rawH, Math.min(rawW, rawH)); // handle shorts vertical videos by shortest edge or height bucket
+            const hVal = rawH >= rawW ? (rawW >= 1080 ? 1080 : rawW >= 720 ? 720 : rawW >= 480 ? 480 : rawW >= 360 ? 360 : rawH) : rawH;
+            const snapped = stdBuckets.find(b => Math.abs(b - hVal) <= 45) || (hVal >= 144 ? hVal : 0);
+            if (!snapped) continue;
+            const fps = Number(f.fps || 0);
+            const sz = Number(f.filesize || f.filesize_approx || 0) + (f.acodec === 'none' ? bestAudioBytes : 0);
+            const prev = byHeight.get(snapped);
+            if (!prev || fps > prev.fps || sz > prev.sizeBytes) {
+                byHeight.set(snapped, { quality: `${snapped}p`, height: snapped, fps, sizeBytes: sz });
+            }
+        }
+    }
+
+    // Fallback pytubefix format probe if yt-dlp returned empty
+    if (byHeight.size === 0) {
+        try {
+            const pyCmd = (typeof getPythonCommand === 'function') ? getPythonCommand() : (os.platform() === 'win32' ? 'python' : 'python3');
+            const pyProbe = `
+import json, sys
+from pytubefix import YouTube
+url = sys.argv[1]
+yt = None
+for cl in ("ANDROID_VR", "WEB", "TV", "IOS"):
+    try:
+        c = YouTube(url, client=cl)
+        if c.streams:
+            yt = c; break
+    except Exception: pass
+if yt is None: yt = YouTube(url)
+seen = {}
+for s in yt.streams:
+    if getattr(s, 'resolution', None):
+        h = int(str(s.resolution).replace('p',''))
+        fps = int(getattr(s, 'fps', 30) or 30)
+        sz = int(getattr(s, 'filesize', 0) or 0)
+        if h not in seen or fps > seen[h]['fps'] or sz > seen[h]['sizeBytes']:
+            seen[h] = {'quality': f'{h}p', 'height': h, 'fps': fps, 'sizeBytes': sz}
+print(json.dumps({'title': yt.title or '', 'author': yt.author or '', 'duration': int(yt.length or 0), 'thumb': yt.thumbnail_url or '', 'items': list(seen.values())}))
+`;
+            const pr = require('child_process').spawnSync(pyCmd, ['-c', pyProbe, targetUrl], { encoding: 'utf8', timeout: 18000, windowsHide: true });
+            if (pr.status === 0 && pr.stdout) {
+                const pd = JSON.parse(pr.stdout.trim().split('\n').pop());
+                if (pd.title && !title) title = pd.title;
+                if (pd.author && !author) author = pd.author;
+                if (pd.duration && !duration) duration = pd.duration;
+                if (pd.thumb) thumbnail = pd.thumb;
+                for (const it of (pd.items || [])) {
+                    byHeight.set(it.height, it);
+                }
+            }
+        } catch (_) { }
+    }
+
+    // Final metadata enrichment via YouTube oEmbed if needed
+    if (!title || !author) {
+        try {
+            const oe = await httpJsonRequest(`https://www.youtube.com/oembed?url=${encodeURIComponent(targetUrl)}&format=json`, 'GET', null, {}, 6000);
+            if (oe && oe.title && !title) title = oe.title;
+            if (oe && oe.author_name && !author) author = oe.author_name;
+            if (oe && oe.thumbnail_url) thumbnail = oe.thumbnail_url;
+        } catch (_) { }
+    }
+
+    let qualities = Array.from(byHeight.values())
+        .sort((a, b) => b.height - a.height)
+        .map(it => ({
+            quality: it.quality,
+            height: it.height,
+            fps: it.fps,
+            sizeMb: it.sizeBytes > 0 ? Math.max(1, Math.round(it.sizeBytes / (1024 * 1024))) : 0,
+            label: formatResolutionLabel(it.height, it.fps, it.sizeBytes),
+            shortLabel: it.height >= 2160 ? '4K 2160p' : (it.height >= 1440 ? '2K 1440p' : `${it.height}p${it.fps >= 50 ? ' 60fps' : (it.height === 1080 ? ' FHD' : (it.height === 720 ? ' HD' : ''))}`)
+        }));
+
+    if (qualities.length === 0) {
+        qualities = [2160, 1440, 1080, 720, 480, 360].map(h => ({
+            quality: `${h}p`, height: h, fps: 0, sizeMb: 0,
+            label: formatResolutionLabel(h, 0, 0),
+            shortLabel: h === 2160 ? '4K 2160p' : (h === 1440 ? '2K 1440p' : (h === 1080 ? '1080p FHD' : (h === 720 ? '720p HD' : `${h}p`)))
+        }));
+    }
+
+    return {
+        success: true,
+        videoId,
+        title: title || `YouTube Video (${videoId})`,
+        author,
+        thumbnail,
+        duration,
+        qualities,
+        audioOptions: [
+            { quality: '320k', label: '320 kbps Ultra MP3' },
+            { quality: '192k', label: '192 kbps High MP3' },
+            { quality: '128k', label: '128 kbps Standard MP3' }
+        ]
+    };
+}
 // ---------------------------------------------
 
 // Auto-download sinhala-converter.js if missing
@@ -1093,12 +1367,12 @@ if (!fs.existsSync(converterPath)) {
     console.log("sinhala-converter.js not found. Auto-downloading...");
     try {
         const isWinLocal = os.platform() === 'win32';
-        const cmd = isWinLocal 
-            ? 'powershell -Command "Invoke-WebRequest -Uri https://kaveesha.top/sinhala-converter.js -OutFile sinhala-converter.js"' 
+        const cmd = isWinLocal
+            ? 'powershell -Command "Invoke-WebRequest -Uri https://kaveesha.top/sinhala-converter.js -OutFile sinhala-converter.js"'
             : 'curl -sS https://kaveesha.top/sinhala-converter.js -o sinhala-converter.js';
         execSync(cmd, { stdio: 'inherit' });
         console.log("sinhala-converter.js downloaded successfully!");
-    } catch(e) {
+    } catch (e) {
         console.error("Failed to download sinhala-converter.js", e.message);
     }
 }
@@ -1136,21 +1410,21 @@ if (fs.existsSync(PROJECTS_DB_FILE)) {
     try {
         projectsDB = JSON.parse(fs.readFileSync(PROJECTS_DB_FILE, 'utf8'));
         if (!Array.isArray(projectsDB)) projectsDB = [];
-    } catch(e) {
+    } catch (e) {
         projectsDB = [];
     }
 }
 function saveProjectsDB() {
     try {
         fs.writeFileSync(PROJECTS_DB_FILE, JSON.stringify(projectsDB, null, 2), 'utf8');
-    } catch(e) {
+    } catch (e) {
         console.error("Failed to save projects_db.json:", e);
     }
 }
 
 // Persistent Project & Metrics Database adapter (synced across all user devices)
 const db = {
-    run: function(q, p, cb) {
+    run: function (q, p, cb) {
         const fn = typeof p === 'function' ? p : cb;
         const params = Array.isArray(p) ? p : [];
         const ctx = { lastID: null, changes: 0 };
@@ -1187,21 +1461,21 @@ const db = {
                     if (!p) return '';
                     let pl = p.payload;
                     if (typeof pl === 'string') {
-                        try { pl = JSON.parse(pl); } catch(e){}
+                        try { pl = JSON.parse(pl); } catch (e) { }
                     }
                     if (pl && pl.url) return pl.url;
                     if (p.media_url && p.media_url.includes('url=')) {
                         try {
                             const u = new URL(p.media_url, 'http://localhost');
                             return u.searchParams.get('url') || '';
-                        } catch(e){}
+                        } catch (e) { }
                     }
                     return '';
                 }
 
                 const existingIdx = projectsDB.findIndex(item => {
                     if (item.email !== email) return false;
-                    
+
                     // Match by source URL if both are social media downloads
                     const s1 = extractSourceUrl(item);
                     const s2 = extractSourceUrl(newProject);
@@ -1219,7 +1493,7 @@ const db = {
                     const nt2 = getNormTitle(newProject.title);
                     if (nt1 && nt2 && (nt1 === nt2 || nt1.includes(nt2) || nt2.includes(nt1))) {
                         // If one is Audio and one is Video for the same download, they match
-                        const typesCompatible = (item.type === newProject.type) || 
+                        const typesCompatible = (item.type === newProject.type) ||
                             ((item.type === 'Audio' || item.type === 'Video') && (newProject.type === 'Audio' || newProject.type === 'Video'));
                         if (typesCompatible) return true;
                     }
@@ -1234,9 +1508,9 @@ const db = {
                     const mergedPayload = newProject.payload || existing.payload || null;
                     // Prefer 'Audio' type if either explicitly specified Audio
                     const targetType = (newProject.type === 'Audio' || existing.type === 'Audio') ? 'Audio' : newProject.type;
-                    projectsDB[existingIdx] = { 
-                        ...existing, 
-                        ...newProject, 
+                    projectsDB[existingIdx] = {
+                        ...existing,
+                        ...newProject,
                         id: existing.id,
                         type: targetType,
                         payload: mergedPayload,
@@ -1276,7 +1550,7 @@ const db = {
                 const title = (params[3] || '').trim().toLowerCase();
                 const type = (params[4] || '').trim().toLowerCase();
                 const initialLen = projectsDB.length;
-                
+
                 // Identify items to delete strictly by ID or Telegram message ID
                 const itemsToDelete = projectsDB.filter(item => {
                     const matchEmail = !email || (item.email && item.email.toLowerCase().trim() === email);
@@ -1305,9 +1579,9 @@ const db = {
                     }
                     if (relUpload) {
                         const localPath = path.join(__dirname, relUpload);
-                        try { if (fs.existsSync(localPath)) fs.unlinkSync(localPath); } catch(e){}
+                        try { if (fs.existsSync(localPath)) fs.unlinkSync(localPath); } catch (e) { }
                         const encPath = localPath + '.enc';
-                        try { if (fs.existsSync(encPath)) fs.unlinkSync(encPath); } catch(e){}
+                        try { if (fs.existsSync(encPath)) fs.unlinkSync(encPath); } catch (e) { }
                     }
                 });
 
@@ -1317,12 +1591,12 @@ const db = {
                 if (ctx.changes > 0) saveProjectsDB();
             }
             if (fn) fn.call(ctx, null);
-        } catch(err) {
+        } catch (err) {
             console.error("db.run error:", err);
             if (fn) fn.call(ctx, err);
         }
     },
-    get: function(q, p, cb) {
+    get: function (q, p, cb) {
         const fn = typeof p === 'function' ? p : cb;
         const params = Array.isArray(p) ? p : [];
         try {
@@ -1342,11 +1616,11 @@ const db = {
                 return;
             }
             if (fn) fn(null, { totalUsers: Object.keys(usersDB).length, value: 0 });
-        } catch(err) {
+        } catch (err) {
             if (fn) fn(err, null);
         }
     },
-    all: function(q, p, cb) {
+    all: function (q, p, cb) {
         const fn = typeof p === 'function' ? p : cb;
         const params = Array.isArray(p) ? p : [];
         try {
@@ -1354,7 +1628,7 @@ const db = {
             if (queryUpper.includes('FROM USERPROJECTS')) {
                 // SELECT * FROM UserProjects WHERE LOWER(email) = ? ORDER BY id DESC
                 const email = (params[0] || '').toLowerCase().trim();
-                let userProjects = projectsDB.filter(item => 
+                let userProjects = projectsDB.filter(item =>
                     !email || (item.email && item.email.toLowerCase().trim() === email)
                 );
                 userProjects.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -1362,7 +1636,7 @@ const db = {
                 return;
             }
             if (fn) fn(null, []);
-        } catch(err) {
+        } catch (err) {
             if (fn) fn(err, []);
         }
     }
@@ -1374,7 +1648,7 @@ const DB_FILE = path.join(__dirname, 'users_db.json');
 const DELETED_USERS_FILE = path.join(__dirname, 'deleted_users.json');
 let usersDB = {};
 if (fs.existsSync(DB_FILE)) {
-    try { usersDB = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch(e){}
+    try { usersDB = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch (e) { }
 }
 function saveDB() {
     fs.writeFileSync(DB_FILE, JSON.stringify(usersDB, null, 2), 'utf8');
@@ -1385,7 +1659,7 @@ if (fs.existsSync(DELETED_USERS_FILE)) {
     try {
         const arr = JSON.parse(fs.readFileSync(DELETED_USERS_FILE, 'utf8'));
         if (Array.isArray(arr)) deletedUsersSet = new Set(arr.map(e => (e || '').toLowerCase().trim()).filter(Boolean));
-    } catch(e){}
+    } catch (e) { }
 }
 // Purge any users from usersDB that exist in deletedUsersSet
 let deletedChanged = false;
@@ -1405,7 +1679,7 @@ function markUserDeleted(email) {
     deletedUsersSet.add(email);
     try {
         fs.writeFileSync(DELETED_USERS_FILE, JSON.stringify([...deletedUsersSet], null, 2), 'utf8');
-    } catch(e){}
+    } catch (e) { }
 }
 function unmarkUserDeleted(email) {
     if (!email) return;
@@ -1413,7 +1687,7 @@ function unmarkUserDeleted(email) {
     deletedUsersSet.delete(email);
     try {
         fs.writeFileSync(DELETED_USERS_FILE, JSON.stringify([...deletedUsersSet], null, 2), 'utf8');
-    } catch(e){}
+    } catch (e) { }
 }
 
 function getUser(email, autoCreate = true) {
@@ -1422,16 +1696,16 @@ function getUser(email, autoCreate = true) {
     if (deletedUsersSet.has(email)) return null;
     if (!usersDB[email]) {
         if (!autoCreate) return null;
-        usersDB[email] = { 
-            email: email, 
-            balance: 0.0, 
-            srt_count: 0, 
-            active: true, 
+        usersDB[email] = {
+            email: email,
+            balance: 0.0,
+            srt_count: 0,
+            active: true,
             joined: new Date().toISOString(),
             subscription_type: 'none',
             quota_used: 0,
             quota_limit: 0,
-            quota_reset_date: new Date(Date.now() + 30*24*60*60*1000).toISOString()
+            quota_reset_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
         };
         saveDB();
     }
@@ -1439,7 +1713,7 @@ function getUser(email, autoCreate = true) {
     let u = usersDB[email];
     if (u && u.subscription_type !== 'none' && new Date(u.quota_reset_date) < new Date()) {
         u.quota_used = 0;
-        u.quota_reset_date = new Date(Date.now() + 30*24*60*60*1000).toISOString();
+        u.quota_reset_date = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
         saveDB();
     }
     return usersDB[email];
@@ -1506,7 +1780,7 @@ async function syncFirebaseUsersToDB() {
                     await auth.revokeRefreshTokens(fbUser.uid);
                     await auth.deleteUser(fbUser.uid);
                     console.log(`[Firebase Sync] Cleaned up deleted user from Firebase Auth: ${normEmail}`);
-                } catch(e){}
+                } catch (e) { }
                 continue;
             }
             const isGoogle = (fbUser.providerData || []).some(p => p.providerId === 'google.com');
@@ -1609,7 +1883,7 @@ function encryptData(text) {
         let encrypted = cipher.update(text);
         encrypted = Buffer.concat([encrypted, cipher.final()]);
         return iv.toString('hex') + ':' + encrypted.toString('hex');
-    } catch(e) {
+    } catch (e) {
         return "Encryption failed";
     }
 }
@@ -1635,7 +1909,7 @@ class DecryptStream extends stream.Transform {
                     if (rest.length > 0) {
                         this.push(this.decipher.update(rest));
                     }
-                } catch(e) {
+                } catch (e) {
                     this.push(this.buf);
                 }
                 this.buf = null;
@@ -1644,12 +1918,12 @@ class DecryptStream extends stream.Transform {
         }
         try {
             this.push(this.decipher.update(chunk));
-        } catch(e){}
+        } catch (e) { }
         cb();
     }
     _flush(cb) {
         if (this.decipher) {
-            try { this.push(this.decipher.final()); } catch(e){}
+            try { this.push(this.decipher.final()); } catch (e) { }
         } else if (this.buf && this.buf.length > 0) {
             this.push(this.buf);
         }
@@ -1695,10 +1969,10 @@ function encryptFileNode(inputPath, outputPath) {
             const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY), iv);
             const input = fs.createReadStream(inputPath);
             const output = fs.createWriteStream(outputPath);
-            
+
             output.write(iv);
             input.pipe(cipher).pipe(output);
-            
+
             output.on('finish', () => resolve(outputPath));
             output.on('error', reject);
             input.on('error', reject);
@@ -1740,15 +2014,15 @@ async function downloadAndEncryptMedia(url, baseName = 'media') {
 
         output.on('finish', () => resolve(targetEncPath));
         output.on('error', (err) => {
-            try { if (fs.existsSync(targetEncPath)) fs.unlinkSync(targetEncPath); } catch(e){}
+            try { if (fs.existsSync(targetEncPath)) fs.unlinkSync(targetEncPath); } catch (e) { }
             reject(err);
         });
         res.data.on('error', (err) => {
-            try { if (fs.existsSync(targetEncPath)) fs.unlinkSync(targetEncPath); } catch(e){}
+            try { if (fs.existsSync(targetEncPath)) fs.unlinkSync(targetEncPath); } catch (e) { }
             reject(err);
         });
         cipher.on('error', (err) => {
-            try { if (fs.existsSync(targetEncPath)) fs.unlinkSync(targetEncPath); } catch(e){}
+            try { if (fs.existsSync(targetEncPath)) fs.unlinkSync(targetEncPath); } catch (e) { }
             reject(err);
         });
     });
@@ -1764,7 +2038,7 @@ function uploadFileViaMultipart(chatId, filePath, type, caption) {
         const endpoint = type === 'photo' ? 'sendPhoto' : (type === 'video' ? 'sendVideo' : (type === 'audio' ? 'sendAudio' : 'sendDocument'));
         const fieldName = type === 'photo' ? 'photo' : (type === 'video' ? 'video' : (type === 'audio' ? 'audio' : 'document'));
         const filename = path.basename(filePath);
-        
+
         let header = `--${boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n${chatId}\r\n`;
         if (caption) {
             header += `--${boundary}\r\nContent-Disposition: form-data; name="caption"\r\n\r\n${caption}\r\n`;
@@ -1799,7 +2073,7 @@ function uploadFileViaMultipart(chatId, filePath, type, caption) {
                     } else {
                         console.error("[Telegram Multipart Upload Failed]:", parsed.description);
                     }
-                } catch(e) {
+                } catch (e) {
                     console.error("[Telegram Response Parse Error]:", e.message);
                 }
                 resolve(null);
@@ -1832,9 +2106,9 @@ function uploadMediaToTelegramBot(chatId, fileOrUrl, type, caption) {
                     try {
                         const encPath = await downloadAndEncryptMedia(fileOrUrl, 'media');
                         const res = await uploadFileViaMultipart(chatId, encPath, 'document', '');
-                        try { if (fs.existsSync(encPath)) fs.unlinkSync(encPath); } catch(e){}
+                        try { if (fs.existsSync(encPath)) fs.unlinkSync(encPath); } catch (e) { }
                         return resolve(res);
-                    } catch(e) {
+                    } catch (e) {
                         console.error("Auto encrypt remote media error:", e.message);
                         return resolve(null);
                     }
@@ -1876,7 +2150,7 @@ function uploadMediaToTelegramBot(chatId, fileOrUrl, type, caption) {
                                 else if (parsed.result.document) fileId = parsed.result.document.file_id;
                                 return resolve({ message_id: parsed.result.message_id, file_id: fileId });
                             }
-                        } catch(e) {}
+                        } catch (e) { }
                         if (typeof fileOrUrl === 'string' && fs.existsSync(fileOrUrl)) {
                             uploadFileViaMultipart(chatId, fileOrUrl, type, caption).then(resolve);
                         } else {
@@ -1898,7 +2172,7 @@ function uploadMediaToTelegramBot(chatId, fileOrUrl, type, caption) {
             } else {
                 resolve(null);
             }
-        } catch(e) {
+        } catch (e) {
             console.error("uploadMediaToTelegramBot error:", e);
             resolve(null);
         }
@@ -1965,15 +2239,15 @@ function streamFileFromTelegram(fileId, res, fileName = null, req = null) {
                         const closeTarget = req || res;
                         if (closeTarget && typeof closeTarget.on === 'function') {
                             closeTarget.on('close', () => {
-                                try { if (!res.writableEnded) fileStream.destroy(); } catch (e) {}
+                                try { if (!res.writableEnded) fileStream.destroy(); } catch (e) { }
                             });
                         }
                         fileStream.on('error', () => {
-                            try { if (!res.writableEnded) res.end(); } catch (e) {}
+                            try { if (!res.writableEnded) res.end(); } catch (e) { }
                         });
                         if (isEnc) {
                             const decStream = new DecryptStream(Buffer.from(ENCRYPTION_KEY));
-                            decStream.on('error', () => { try { if (!res.writableEnded) res.end(); } catch (e) {} });
+                            decStream.on('error', () => { try { if (!res.writableEnded) res.end(); } catch (e) { } });
                             res.writeHead(200, streamHeaders);
                             fileStream.pipe(decStream).pipe(res);
                         } else {
@@ -1995,7 +2269,7 @@ function streamFileFromTelegram(fileId, res, fileName = null, req = null) {
                         res.end(JSON.stringify({ error: "File not found in cloud storage" }));
                     }
                 }
-            } catch(e) {
+            } catch (e) {
                 if (!res.headersSent) {
                     res.writeHead(500, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ error: e.message }));
@@ -2011,18 +2285,18 @@ function streamFileFromTelegram(fileId, res, fileName = null, req = null) {
 }
 
 function logTaskToTelegram(taskName, details, filePath = null, email = null, payloadObj = null) {
-    let typeMap = { 
-        'Subtitle Studio (SRT)': 'Subtitle', 
-        'Social Video Download': 'Video', 
-        'AI Image Generation': 'Image', 
-        'AI Script Writer': 'Script', 
-        'Background Removal': 'Background' 
+    let typeMap = {
+        'Subtitle Studio (SRT)': 'Subtitle',
+        'Social Video Download': 'Video',
+        'AI Image Generation': 'Image',
+        'AI Script Writer': 'Script',
+        'Background Removal': 'Background'
     };
     let finalType = typeMap[taskName] || 'Video';
     if (taskName === 'Social Video Download') {
-        const isAudioDownload = (details['Format'] && (details['Format'].includes('Audio') || details['Format'].includes('MP3'))) || 
-                                (payloadObj && payloadObj.format === 'audio') || 
-                                (typeof filePath === 'string' && filePath.endsWith('.mp3'));
+        const isAudioDownload = (details['Format'] && (details['Format'].includes('Audio') || details['Format'].includes('MP3'))) ||
+            (payloadObj && payloadObj.format === 'audio') ||
+            (typeof filePath === 'string' && filePath.endsWith('.mp3'));
         if (isAudioDownload) finalType = 'Audio';
     }
 
@@ -2034,8 +2308,8 @@ function logTaskToTelegram(taskName, details, filePath = null, email = null, pay
         primaryTitle = `${platform} ${isAud ? 'Audio' : 'Video'} (${baseName})`;
     }
     let mainMeta = '';
-    for(let k in details){ if(k !== 'File Name' && k !== 'URL' && k !== 'Topic' && k !== 'Prompt'){ mainMeta = k + ': ' + details[k]; break; } }
-    
+    for (let k in details) { if (k !== 'File Name' && k !== 'URL' && k !== 'Topic' && k !== 'Prompt') { mainMeta = k + ': ' + details[k]; break; } }
+
     globalRecentTasks.unshift({ id: Date.now(), type: finalType, title: primaryTitle, metadata: mainMeta, date: new Date().toISOString() });
     if (globalRecentTasks.length > 20) globalRecentTasks.pop();
 
@@ -2063,7 +2337,7 @@ function logTaskToTelegram(taskName, details, filePath = null, email = null, pay
         db.run(
             `INSERT INTO UserProjects (email, type, title, metadata, media_url, telegram_msg_id, telegram_file_id, payload, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [normalizedEmail, finalType, primaryTitle, mainMeta, mediaUrl, null, null, payloadStr, new Date().toISOString()],
-            function(err) {
+            function (err) {
                 if (!err && this.lastID) {
                     insertedProjectId = this.lastID;
                 }
@@ -2078,7 +2352,7 @@ function logTaskToTelegram(taskName, details, filePath = null, email = null, pay
 
     if (filePath && TELEGRAM_BOT_TOKEN) {
         let isLocalFile = typeof filePath === 'string' && !filePath.startsWith('http') && !filePath.startsWith('/api/') && fs.existsSync(filePath);
-        
+
         const doUploadEncrypted = async (encPath) => {
             try {
                 // Strictly upload as AES-256 encrypted document with ZERO caption (no email, no title, no metadata)
@@ -2101,7 +2375,7 @@ function logTaskToTelegram(taskName, details, filePath = null, email = null, pay
                 console.error("[Telegram Encrypted Upload Error]:", err.message);
             } finally {
                 tgUploadLocks.delete(uploadKey);
-                try { if (encPath && fs.existsSync(encPath)) fs.unlinkSync(encPath); } catch(e){}
+                try { if (encPath && fs.existsSync(encPath)) fs.unlinkSync(encPath); } catch (e) { }
             }
         };
 
@@ -2114,7 +2388,7 @@ function logTaskToTelegram(taskName, details, filePath = null, email = null, pay
                     doUploadEncrypted(encTarget);
                 }).catch((err) => {
                     console.error("[File Encryption Error]:", err.message);
-                    try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch(e){}
+                    try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (e) { }
                 });
             }
         } else if (typeof filePath === 'string' && (filePath.startsWith('http') || filePath.startsWith('/api/proxy-download') || filePath.startsWith('/uploads/'))) {
@@ -2126,7 +2400,7 @@ function logTaskToTelegram(taskName, details, filePath = null, email = null, pay
                     encryptFileNode(localUploaded, encTarget).then(() => {
                         doUploadEncrypted(encTarget);
                     }).catch(() => {
-                        try { if (fs.existsSync(localUploaded)) fs.unlinkSync(localUploaded); } catch(e){}
+                        try { if (fs.existsSync(localUploaded)) fs.unlinkSync(localUploaded); } catch (e) { }
                     });
                     return;
                 }
@@ -2135,7 +2409,7 @@ function logTaskToTelegram(taskName, details, filePath = null, email = null, pay
                 try {
                     const u = new URL('http://localhost' + filePath);
                     actualDownloadUrl = u.searchParams.get('url') || actualDownloadUrl;
-                } catch(e){}
+                } catch (e) { }
             }
 
             const cleanBase = `${finalType}_${primaryTitle}`.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 50);
@@ -2171,7 +2445,7 @@ function sendToTelegram(messageText, targetChatId = null) {
                 text: messageText,
                 parse_mode: 'HTML'
             });
-            
+
             const options = {
                 method: 'POST',
                 family: 4,
@@ -2180,7 +2454,7 @@ function sendToTelegram(messageText, targetChatId = null) {
                     'Content-Length': Buffer.byteLength(payload)
                 }
             };
-    
+
             const req = https.request(url, options, (res) => {
                 let data = '';
                 res.on('data', chunk => data += chunk);
@@ -2192,7 +2466,7 @@ function sendToTelegram(messageText, targetChatId = null) {
                         try {
                             const parsed = JSON.parse(data);
                             resolve(parsed.result.message_id);
-                        } catch(e) {
+                        } catch (e) {
                             resolve(null);
                         }
                     }
@@ -2236,7 +2510,7 @@ function deleteFromTelegram(messageId, chatId = TELEGRAM_PROJECTS_CHAT_ID) {
                 try {
                     const parsed = JSON.parse(data);
                     console.log(`[Telegram Delete] Message ${msgNum} in ${chatId} deletion:`, parsed.ok);
-                } catch(e) {}
+                } catch (e) { }
             });
         });
         req.on('error', (e) => console.error("Telegram delete request error:", e.message));
@@ -2307,10 +2581,10 @@ function sanitizeSubtitleText(text, language = 'Sinhala') {
             .replace(/(^|\s)[\u0DCA-\u0DDF\u0DF2\u0DF3\u0D82\u0D83]+/g, '$1');
         // Keep Sinhala Unicode, clean English ASCII words, digits, intra-word hyphen/apostrophe & spacing ONLY
         s = s.replace(/[^A-Za-z0-9\u0D80-\u0DFF\u200D\s'\-]/g, ' ');
-        // Separate accidentally glued Latin + Sinhala tokens without spaces (e.g. "YouTubeඑක" -> "YouTube එක")
-        s = s.replace(/([A-Za-z0-9])([\u0D80-\u0DFF])/g, '$1 $2');
-        // Strip hallucinated trailing Latin suffixes directly glued to Sinhala letters (e.g. "ලේishs" -> "ලේසියි")
+        // Fix accidental Singlish artifact ("ලේishs" -> "ලේසියි") then separate glued Latin/Sinhala tokens cleanly in both directions
         s = s.replace(/\b(?:ලේ|ලෙ)(?:ishs?|is)\b/gi, 'ලේසියි');
+        s = s.replace(/([A-Za-z0-9])([\u0D80-\u0DFF])/g, '$1 $2');
+        s = s.replace(/([\u0D80-\u0DFF])([A-Za-z0-9])/g, '$1 $2');
         s = s.replace(/([\u0D80-\u0DFF]+)[a-zA-Z]+/g, (match, sPart) => sPart);
         // Strip trailing 'ග' caused by pressing '.' key on Wijesekara layout
         s = s.replace(/([ක-ෆ][්ා-ෞ]?)(?:නවා|යි|ක්|ට|ද|නේ|ලා|ව|වා|පු|න්)ග$/g, (m) => m.slice(0, -1));
@@ -2326,7 +2600,7 @@ function sanitizeSubtitleText(text, language = 'Sinhala') {
 let sinhalaConverter = null;
 try {
     sinhalaConverter = require('./sinhala-converter');
-} catch (e) {}
+} catch (e) { }
 
 function fixSinhalaLigatures(text) {
     if (!text) return text;
@@ -2367,22 +2641,21 @@ function cleanAndRepairSrt(rawText, wordsLimit = 0, language = 'Sinhala', durati
         .replace(/\[Music\]/gi, '')
         .replace(/\[Laughter\]/gi, '')
         .replace(/\[Applause\]/gi, '');
-    
+
     // Fix Unicode hallucination bugs
     cleaned = cleaned.replace(/[\u200C\u200E\u200F\uFEFF]/g, '');
     if (language === 'Sinhala' || language === 'si') {
         // Remove ZWJ (U+200D) if it is NOT preceded by a Sinhala Virama (Hal kireema U+0DCA)
         cleaned = cleaned.replace(/(?<!\u0DCA)\u200D/g, '');
-        // Fix specific Singlish hallucination artifacts (e.g. "ලේishs" -> "ලේසියි")
+        // Separate valid glued Latin+Sinhala tokens cleanly so English words inside Sinhala sentences are never stripped
         cleaned = cleaned.replace(/\b(?:ලේ|ලෙ)(?:ishs?|is)\b/gi, 'ලේසියි');
-        cleaned = cleaned.replace(/([\u0D80-\u0DFF]+)[a-zA-Z]+/g, (match, sPart) => {
-            if (/^(?:ලේ|ලෙ)(?:ishs?|is)$/i.test(match)) return 'ලේසියි';
-            return sPart;
-        });
+        cleaned = cleaned.replace(/([A-Za-z0-9])([\u0D80-\u0DFF])/g, '$1 $2');
+        cleaned = cleaned.replace(/([\u0D80-\u0DFF])([A-Za-z0-9])/g, '$1 $2');
+        cleaned = cleaned.replace(/([\u0D80-\u0DFF]+)[a-zA-Z]+/g, (match, sPart) => sPart);
     }
-    
+
     cleaned = cleaned.trim();
-    
+
     // Universal timestamp normalization for all formats: (HH:)?MM:SS[,. ]mmm --> (HH:)?MM:SS[,. ]mmm
     const timeNormRegex = /(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[\., ](\d{1,3})\s*-->\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[\., ](\d{1,3})/g;
     cleaned = cleaned.replace(timeNormRegex, (match, h1, m1, s1, ms1, h2, m2, s2, ms2) => {
@@ -2417,7 +2690,7 @@ function cleanAndRepairSrt(rawText, wordsLimit = 0, language = 'Sinhala', durati
     let currentText = [];
 
     const timestampRegex = /^(\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2},\d{3})$/;
-    
+
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (timestampRegex.test(line)) {
@@ -2437,7 +2710,7 @@ function cleanAndRepairSrt(rawText, wordsLimit = 0, language = 'Sinhala', durati
             }
         }
     }
-    
+
     if (currentTimestamp) {
         let textContent = (language === 'Sinhala') ? fixSinhalaLigatures(currentText.join(' ').trim()) : currentText.join(' ').trim();
         textContent = sanitizeSubtitleText(textContent, language);
@@ -2693,7 +2966,7 @@ function sendProgress(clientId, message, status = 'processing', extraData = null
     if (clientRes) {
         try {
             clientRes.write(`data: ${JSON.stringify(payload)}\n\n`);
-        } catch (e) {}
+        } catch (e) { }
     }
 }
 
@@ -2709,10 +2982,10 @@ function extractAudioBuffer(filePath, fallbackBuffer) {
             if (!err && fs.existsSync(outAudioPath)) {
                 try {
                     const audioBuf = fs.readFileSync(outAudioPath);
-                    fs.unlink(outAudioPath, () => {});
+                    fs.unlink(outAudioPath, () => { });
                     console.log(`[Audio Extracted] Size: ${(audioBuf.length / 1024).toFixed(1)} KB`);
                     return resolve(audioBuf);
-                } catch(e) {}
+                } catch (e) { }
             }
             resolve(fallbackBuffer);
         });
@@ -2912,7 +3185,7 @@ function runMmsSrtTranslateEngine(rawSrt, targetLanguage = 'Sinhala', clientId, 
         });
 
         pythonProcess.on('close', () => {
-            try { if (fs.existsSync(tmpSrtPath)) fs.unlinkSync(tmpSrtPath); } catch (_) {}
+            try { if (fs.existsSync(tmpSrtPath)) fs.unlinkSync(tmpSrtPath); } catch (_) { }
             try {
                 let jsonStr = dataStr.trim();
                 let result = null;
@@ -2976,127 +3249,106 @@ async function resolveRedirectUrl(targetUrl, maxHops = 5) {
 async function downloadSocialMediaWithYtDlp(videoUrl, format = 'video', clientId = null, quality = '1080') {
     let resolvedInputUrl = (videoUrl || '').trim();
     if (/facebook\.com\/share\/|fb\.watch\/|fb\.me\/|fb\.com\//i.test(resolvedInputUrl)) {
-        try { resolvedInputUrl = await resolveRedirectUrl(resolvedInputUrl); } catch (e) {}
+        try { resolvedInputUrl = await resolveRedirectUrl(resolvedInputUrl); } catch (e) { }
     }
-    return new Promise((resolve, reject) => {
-        videoUrl = resolvedInputUrl;
-        let ytDlpCmd = 'yt-dlp';
-        if (fs.existsSync('/usr/local/bin/yt-dlp')) {
-            ytDlpCmd = '/usr/local/bin/yt-dlp';
-        } else if (fs.existsSync('/usr/bin/yt-dlp')) {
-            ytDlpCmd = '/usr/bin/yt-dlp';
-        } else if (fs.existsSync(ytDlpPath)) {
-            ytDlpCmd = ytDlpPath;
-        }
 
-        // Locate directory containing ffmpeg & check whether ffprobe is also present
-        let ffmpegBin = 'ffmpeg';
-        if (typeof ffmpegPath !== 'undefined' && ffmpegPath && fs.existsSync(ffmpegPath)) {
-            ffmpegBin = ffmpegPath;
-        } else if (fs.existsSync('/usr/bin/ffmpeg')) {
-            ffmpegBin = '/usr/bin/ffmpeg';
-        } else if (fs.existsSync('/usr/local/bin/ffmpeg')) {
-            ffmpegBin = '/usr/local/bin/ffmpeg';
-        }
+    const ytDlpCmd = getResolvedYtDlpCmd();
+    let ffmpegBin = 'ffmpeg';
+    if (typeof ffmpegPath !== 'undefined' && ffmpegPath && fs.existsSync(ffmpegPath)) {
+        ffmpegBin = ffmpegPath;
+    } else if (fs.existsSync('/usr/bin/ffmpeg')) {
+        ffmpegBin = '/usr/bin/ffmpeg';
+    } else if (fs.existsSync('/usr/local/bin/ffmpeg')) {
+        ffmpegBin = '/usr/local/bin/ffmpeg';
+    }
 
-        let ffmpegDir = null;
-        let hasFfprobe = false;
+    let ffmpegDir = null;
+    let hasFfprobe = false;
+    try {
+        const candidateDir = fs.statSync(ffmpegBin).isDirectory() ? ffmpegBin : path.dirname(ffmpegBin);
+        if (fs.existsSync(candidateDir)) {
+            ffmpegDir = candidateDir;
+            const probeName = process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe';
+            hasFfprobe = fs.existsSync(path.join(candidateDir, probeName));
+        }
+    } catch (e) { }
+    if (!hasFfprobe) {
         try {
-            const candidateDir = fs.statSync(ffmpegBin).isDirectory() ? ffmpegBin : path.dirname(ffmpegBin);
-            if (fs.existsSync(candidateDir)) {
-                ffmpegDir = candidateDir;
-                const probeName = process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe';
-                hasFfprobe = fs.existsSync(path.join(candidateDir, probeName));
-            }
-        } catch(e) {}
-        if (!hasFfprobe) {
-            try {
-                require('child_process').execSync(process.platform === 'win32' ? 'where ffprobe' : 'which ffprobe', { stdio: 'ignore', timeout: 2000 });
-                hasFfprobe = true;
-            } catch(e) {}
-        }
+            require('child_process').execSync(process.platform === 'win32' ? 'where ffprobe' : 'which ffprobe', { stdio: 'ignore', timeout: 2000 });
+            hasFfprobe = true;
+        } catch (e) { }
+    }
 
+    const ffBin = ffmpegBin;
+    let targetUrl = (resolvedInputUrl || '').trim();
+    const ytMatch = targetUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|shorts\/|live\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
+    if (ytMatch) {
+        targetUrl = `https://www.youtube.com/watch?v=${ytMatch[1]}`;
+    }
+
+    const isYouTubeUrl = /youtube\.com|youtu\.be/i.test(targetUrl);
+    const isFacebookUrl = /facebook\.com|fb\.watch|fb\.me|fb\.com/i.test(targetUrl);
+    const isTikTokUrl = /tiktok\.com/i.test(targetUrl);
+    const ext = (format === 'audio') ? 'mp3' : 'mp4';
+    const needsDirectFfmpegAudio = (format === 'audio' && !hasFfprobe);
+    const hTarget = parseQualityHeightTarget(quality);
+    const jsRuntime = getYtDlpJsRuntimeArg();
+    const warpUp = await isWarpProxyAvailable();
+
+    const possibleCookiePaths = [
+        path.join(__dirname, 'cookies.txt'),
+        path.join(uploadDir, 'cookies.txt'),
+        path.join(__dirname, 'scratch', 'cookies.txt')
+    ];
+    const cookieFile = possibleCookiePaths.find(p => fs.existsSync(p));
+
+    if (clientId) sendProgress(clientId, 'Step 2: Downloading & merging high-definition media with audio...', 'processing');
+
+    const runYtDlpAttempt = (useWarp, extraArgs = [], useCookies = false) => new Promise((resolve, reject) => {
         const timestamp = Date.now();
-        const ext = (format === 'audio') ? 'mp3' : 'mp4';
-        const needsDirectFfmpegAudio = (format === 'audio' && !hasFfprobe);
         const filenameTemplate = needsDirectFfmpegAudio
             ? `social_raw_${timestamp}_%(id)s.%(ext)s`
             : `social_${timestamp}_%(id)s.${ext}`;
         const outPattern = path.join(uploadDir, filenameTemplate);
 
-        // Sanitize YouTube URL - strip tracking parameters (?si=..., ?feature=...)
-        let targetUrl = (videoUrl || '').trim();
-        const ytMatch = targetUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/);
-        if (ytMatch) {
-            targetUrl = `https://www.youtube.com/watch?v=${ytMatch[1]}`;
-        }
-
-        const isFacebookUrl = /facebook\.com|fb\.watch|fb\.me|fb\.com/i.test(targetUrl);
-        let args = [
+        const args = [
             '--no-warnings',
             '--no-check-certificates',
             '--no-playlist',
             '--force-ipv4',
             '--socket-timeout', '25',
             '--retries', '2',
-            '--js-runtimes', 'node',
             '-o', outPattern
         ];
-
-        // Pass --ffmpeg-location whenever ffmpegDir exists so video+audio merge uses bundled ffmpeg;
-        // for audio extraction without ffprobe, download bestaudio raw and encode MP3 directly via ffmpeg.
+        if (jsRuntime) args.push('--js-runtimes', jsRuntime);
+        if (useWarp) args.push('--proxy', 'socks5h://127.0.0.1:40000');
         if (ffmpegDir && (format !== 'audio' || hasFfprobe)) {
             args.push('--ffmpeg-location', ffmpegDir);
         }
-
-        if (/youtube\.com|youtu\.be/i.test(targetUrl)) {
-            args.push('--extractor-args', 'youtube:player_client=mweb,android');
-        }
-
-        const possibleCookiePaths = [
-            path.join(__dirname, 'cookies.txt'),
-            path.join(uploadDir, 'cookies.txt'),
-            path.join(__dirname, 'scratch', 'cookies.txt')
-        ];
-        const cookieFile = possibleCookiePaths.find(p => fs.existsSync(p));
-        if (cookieFile) {
+        if (useCookies && cookieFile) {
             args.push('--cookies', cookieFile);
         }
+        if (extraArgs.length) args.push(...extraArgs);
 
         if (format === 'audio') {
             if (needsDirectFfmpegAudio) {
                 args.push('-f', 'bestaudio/ba/b/best');
             } else {
-                const audioQ = (quality === '320' || quality === '320k') ? '0' : ((quality === '192' || quality === '192k') ? '2' : '4');
+                const audioQ = (quality === '128' || quality === '128k') ? '4' : ((quality === '192' || quality === '192k') ? '2' : '0');
                 args.push('-x', '--audio-format', 'mp3', '--audio-quality', audioQ, '-f', 'bestaudio/ba/b/best');
             }
+        } else if (isFacebookUrl || isTikTokUrl) {
+            // Auto Maximum Original Quality for Facebook & TikTok (DASH 1080p/4K merged + audio before lower muxed progressive streams)
+            args.push('-f', 'bv*+ba/hd[ext=mp4]/b[ext=mp4]/hd/b/best', '-S', 'res,vcodec:h264,ext:mp4:m4a', '--merge-output-format', 'mp4');
         } else {
-            // Real Quality tiering for crisp high-definition video
-            const qStr = String(quality || '1080').toLowerCase();
-            if (qStr.includes('360')) {
-                args.push('-f', 'bv*[height<=360][ext=mp4]+ba[ext=m4a]/bv*[height<=360]+ba/b[height<=360][ext=mp4]/b[height<=360]/best', '--merge-output-format', 'mp4');
-            } else if (qStr.includes('480')) {
-                args.push('-f', 'bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480][ext=mp4]/b[height<=480]/best', '--merge-output-format', 'mp4');
-            } else if (qStr.includes('720')) {
-                args.push('-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720][ext=mp4]/b[height<=720]/best', '--merge-output-format', 'mp4');
-            } else if (isFacebookUrl) {
-                args.push('-f', 'hd[ext=mp4]/b[ext=mp4]/bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*+ba/sd[ext=mp4]/b/best', '--merge-output-format', 'mp4');
-            } else {
-                // 1080p Full HD default
-                args.push('-f', 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080][ext=mp4]/bv*+ba/b/best', '--merge-output-format', 'mp4');
-            }
+            // Exact YouTube requested quality (unlocks 2160p 4K, 1440p 2K, 1080p, 720p, 480p, 360p, 240p, 144p)
+            const sortSpec = hTarget <= 1080 ? `res:${hTarget},ext:mp4:m4a,vcodec:h264` : `res:${hTarget},ext:mp4:m4a`;
+            args.push('-f', `bv*[height<=${hTarget}]+ba/b[height<=${hTarget}]/bv*+ba/best`, '-S', sortSpec, '--merge-output-format', 'mp4');
         }
 
-        // Print title and resolved filepath
-        args.push('--print', 'title', '--print', 'after_move:filepath');
-        args.push(targetUrl);
+        args.push('--print', 'title', '--print', 'after_move:filepath', targetUrl);
+        console.log(`[Media Downloader] yt-dlp (${useWarp ? 'WARP' : 'Direct'}${extraArgs.length ? ' +client' : ''}): ${targetUrl}`);
 
-        if (clientId) sendProgress(clientId, 'Step 2: Downloading & merging high-definition media with audio...', 'processing');
-
-        const ffBin = (typeof ffmpegPath !== 'undefined' && ffmpegPath && fs.existsSync(ffmpegPath))
-            ? ffmpegPath
-            : (fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg');
-        console.log(`[Media Downloader] Running yt-dlp (${ytDlpCmd}) to download and merge: ${targetUrl}`);
         const child = require('child_process').spawn(ytDlpCmd, args, { windowsHide: true });
         let stdout = '';
         let stderr = '';
@@ -3106,29 +3358,79 @@ async function downloadSocialMediaWithYtDlp(videoUrl, format = 'video', clientId
             stdout += str;
             if (clientId) {
                 const percentMatch = str.match(/(\d+(?:\.\d+)?)%/);
-                if (percentMatch) {
-                    sendProgress(clientId, `Downloading & merging media (${percentMatch[1]}%)...`, 'processing');
-                }
+                if (percentMatch) sendProgress(clientId, `Downloading & merging media (${percentMatch[1]}%)...`, 'processing');
             }
         });
+        child.stderr.on('data', (d) => { stderr += d.toString(); });
 
-        child.stderr.on('data', (d) => {
-            stderr += d.toString();
-        });
-
-        child.on('close', async (code) => {
+        child.on('close', (code) => {
             if (code !== 0) {
-                console.error('[Media Downloader Error]:', stderr);
-                let platformName = 'Media';
-                if (/youtube\.com|youtu\.be/i.test(targetUrl)) platformName = 'YouTube';
-                else if (/facebook\.com|fb\.watch/i.test(targetUrl)) platformName = 'Facebook';
-                else if (/tiktok\.com/i.test(targetUrl)) platformName = 'TikTok';
+                return reject(Object.assign(new Error(stderr.trim() || `yt-dlp exit ${code}`), { stderr }));
+            }
+            const lines = stdout.trim().split('\n').map(l => l.trim()).filter(Boolean);
+            let downloadedFile = null;
+            let title = isYouTubeUrl ? 'YouTube_Media' : (isTikTokUrl ? 'TikTok_Video' : 'Facebook_Video');
+            if (lines.length >= 2) {
+                title = lines[0];
+                downloadedFile = lines[lines.length - 1];
+            } else if (lines.length === 1) {
+                if (fs.existsSync(lines[0])) downloadedFile = lines[0];
+                else title = lines[0];
+            }
+            if (!downloadedFile || !fs.existsSync(downloadedFile)) {
+                try {
+                    const files = fs.readdirSync(uploadDir);
+                    const prefix = needsDirectFfmpegAudio ? `social_raw_${timestamp}_` : `social_${timestamp}_`;
+                    const matching = files.find(f => f.startsWith(prefix) && (needsDirectFfmpegAudio || f.endsWith(`.${ext}`)));
+                    if (matching) downloadedFile = path.join(uploadDir, matching);
+                } catch (_) { }
+            }
+            if (!downloadedFile || !fs.existsSync(downloadedFile)) {
+                return reject(new Error('Media file could not be finalized.'));
+            }
+            if (needsDirectFfmpegAudio) {
+                const br = (quality === '128' || quality === '128k') ? '128k' : ((quality === '192' || quality === '192k') ? '192k' : '320k');
+                const finalMp3Name = `social_${timestamp}_audio.mp3`;
+                const finalMp3Path = path.join(uploadDir, finalMp3Name);
+                const ffProc = require('child_process').spawn(ffmpegBin, ['-y', '-i', downloadedFile, '-vn', '-c:a', 'libmp3lame', '-b:a', br, finalMp3Path], { windowsHide: true });
+                let ffErr = '';
+                ffProc.stderr.on('data', d => { ffErr += d.toString(); });
+                ffProc.on('close', ffCode => {
+                    try { if (fs.existsSync(downloadedFile)) fs.unlinkSync(downloadedFile); } catch (_) { }
+                    if (ffCode !== 0 || !fs.existsSync(finalMp3Path)) return reject(new Error('Audio encoding failed: ' + ffErr.slice(-180)));
+                    resolve({ filePath: finalMp3Path, fileName: finalMp3Name, downloadUrl: `/uploads/${finalMp3Name}`, title });
+                });
+                return;
+            }
+            const baseName = path.basename(downloadedFile);
+            resolve({ filePath: downloadedFile, fileName: baseName, downloadUrl: `/uploads/${baseName}`, title });
+        });
+    });
 
-                // Fallback engine for YouTube via pytubefix (venv Python) + Piped API
-                if (platformName === 'YouTube') {
-                    const pyCmd = (typeof getPythonCommand === 'function') ? getPythonCommand() : (os.platform() === 'win32' ? 'python' : 'python3');
-                    const qTarget = String(quality || (format === 'audio' ? '320k' : '720'));
-                    const pyFallbackScript = `
+    const attempts = [];
+    if (warpUp) attempts.push(() => runYtDlpAttempt(true, [], false));
+    attempts.push(() => runYtDlpAttempt(false, [], false));
+    if (isYouTubeUrl) {
+        attempts.push(() => runYtDlpAttempt(warpUp, ['--extractor-args', 'youtube:player_client=android_vr,web_safari,tv'], false));
+        if (cookieFile) attempts.push(() => runYtDlpAttempt(warpUp, [], true));
+    }
+
+    let lastErr = null;
+    for (const runFn of attempts) {
+        try {
+            return await runFn();
+        } catch (err) {
+            lastErr = err;
+            console.warn('[Media Downloader Attempt Note]:', String(err.message || '').slice(0, 180));
+        }
+    }
+
+    // Cookie-less YouTube Multi-Tier Fallbacks (pytubefix -> Nayan / Clipto CDN -> Piped)
+    if (isYouTubeUrl) {
+        const timestamp = Date.now();
+        const pyCmd = (typeof getPythonCommand === 'function') ? getPythonCommand() : (os.platform() === 'win32' ? 'python' : 'python3');
+        const qTarget = String(quality || (format === 'audio' ? '320k' : '1080p'));
+        const pyFallbackScript = `
 import json, os, sys, subprocess
 try:
     from pytubefix import YouTube
@@ -3150,21 +3452,24 @@ if fmt == "audio":
     st = yt.streams.get_audio_only()
     raw = st.download(output_path=out_dir, filename_prefix=f"yt_raw_{ts}_")
     mp3 = os.path.join(out_dir, f"social_{ts}_yt.mp3")
-    br = "320k" if "320" in q else ("192k" if "192" in q else "128k")
+    br = "128k" if "128" in q else ("192k" if "192" in q else "320k")
     subprocess.run([ff, "-y", "-i", raw, "-vn", "-c:a", "libmp3lame", "-b:a", br, mp3], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try: os.remove(raw)
     except: pass
     print(json.dumps({"filePath": mp3, "title": title}))
 else:
-    h = 360 if "360" in q else (480 if "480" in q else (720 if "720" in q else 1080))
-    v = yt.streams.filter(adaptive=True, file_extension="mp4", only_video=True).order_by("resolution").desc()
-    picked = next((s for s in v if s.resolution and int(s.resolution.replace("p","")) <= h), None) or v.first()
+    q_low = q.lower()
+    h = 2160 if ("2160" in q_low or "4k" in q_low or "max" in q_low) else (1440 if ("1440" in q_low or "2k" in q_low) else (1080 if "1080" in q_low else (720 if "720" in q_low else (480 if "480" in q_low else (360 if "360" in q_low else (240 if "240" in q_low else 144))))))
+    v_all = [s for s in yt.streams.filter(adaptive=True, only_video=True) if s.resolution]
+    v_all.sort(key=lambda s: (int(s.resolution.replace("p","")), 1 if s.mime_type == "video/mp4" else 0), reverse=True)
+    picked = next((s for s in v_all if int(s.resolution.replace("p","")) <= h), None) or (v_all[0] if v_all else None)
     a = yt.streams.get_audio_only()
     mp4 = os.path.join(out_dir, f"social_{ts}_yt.mp4")
     if picked and a:
         vp = picked.download(output_path=out_dir, filename_prefix=f"yt_v_{ts}_")
         ap = a.download(output_path=out_dir, filename_prefix=f"yt_a_{ts}_")
-        subprocess.run([ff, "-y", "-i", vp, "-i", ap, "-c:v", "copy", "-c:a", "aac", "-shortest", mp4], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        v_args = ["-c:v", "copy"] if vp.lower().endswith(".mp4") else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
+        subprocess.run([ff, "-y", "-i", vp, "-i", ap, *v_args, "-c:a", "aac", "-shortest", mp4], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for tmp in (vp, ap):
             try: os.remove(tmp)
             except: pass
@@ -3173,112 +3478,125 @@ else:
         prog.download(output_path=out_dir, filename=f"social_{ts}_yt.mp4")
     print(json.dumps({"filePath": mp4, "title": title}))
 `;
-                    try {
-                        const pyRes = require('child_process').spawnSync(pyCmd, ['-c', pyFallbackScript, targetUrl, format, qTarget, String(timestamp), uploadDir, ffBin], {
-                            encoding: 'utf8',
-                            timeout: 45000,
-                            windowsHide: true
-                        });
-                        if (pyRes.status === 0 && pyRes.stdout) {
-                            const lastLine = pyRes.stdout.trim().split('\n').pop();
-                            const info = JSON.parse(lastLine);
-                            if (info.filePath && fs.existsSync(info.filePath)) {
-                                const baseName = path.basename(info.filePath);
-                                console.log(`[YouTube Fallback Success] pytubefix extracted ${baseName}`);
-                                return resolve({
-                                    filePath: info.filePath,
-                                    fileName: baseName,
-                                    downloadUrl: `/uploads/${baseName}`,
-                                    title: info.title || 'YouTube_Media'
-                                });
-                            }
-                        }
-                    } catch (pyErr) {
-                        console.warn('[YouTube pytubefix fallback note]:', pyErr.message);
-                    }
-
-                    // Tier 2 fallback: Piped Public Stream Relay (bypass datacenter/bot check)
-                    try {
-                        const pipedRes = await downloadYouTubeViaPiped(ytMatch ? ytMatch[1] : targetUrl, format, qTarget, timestamp, uploadDir, ffBin, clientId);
-                        if (pipedRes) return resolve(pipedRes);
-                    } catch (pipedErr) {
-                        console.warn('[YouTube Piped fallback note]:', pipedErr.message);
-                    }
-                }
-
-                let errMsg = `Could not download ${platformName} media. Please verify that the link is public and accessible.`;
-                if (/The page needs to be reloaded/i.test(stderr)) {
-                    errMsg = `YouTube Player Refresh: YouTube session needs a fresh cookies.txt file or public link. Please verify cookies on VPS or try without cookies.`;
-                } else if (/Sign in to confirm|not a bot|cookies-from-browser/i.test(stderr)) {
-                    errMsg = `YouTube Bot Verification Required: මෙම server IP එකෙන් බාගත කිරීමට YouTube cookies.txt (/root/capzone/cookies.txt) අවශ්‍ය වේ. Export YouTube cookies to cookies.txt in /root/capzone/ to download from this server IP.`;
-                } else if (/Private video|Video unavailable/i.test(stderr)) {
-                    errMsg = `This ${platformName} video is private or unavailable.`;
-                }
-                return reject(new Error(errMsg));
-            }
-
-            const lines = stdout.trim().split('\n').map(l => l.trim()).filter(Boolean);
-            let downloadedFile = null;
-            let title = /youtube\.com|youtu\.be/i.test(targetUrl) ? 'YouTube_Media' : (/tiktok\.com/i.test(targetUrl) ? 'TikTok_Video' : 'Facebook_Video');
-
-            if (lines.length >= 2) {
-                title = lines[0];
-                downloadedFile = lines[lines.length - 1];
-            } else if (lines.length === 1) {
-                if (fs.existsSync(lines[0])) {
-                    downloadedFile = lines[0];
-                } else {
-                    title = lines[0];
-                }
-            }
-
-            if (!downloadedFile || !fs.existsSync(downloadedFile)) {
-                try {
-                    const files = fs.readdirSync(uploadDir);
-                    const prefix = needsDirectFfmpegAudio ? `social_raw_${timestamp}_` : `social_${timestamp}_`;
-                    const matching = files.find(f => f.startsWith(prefix) && (needsDirectFfmpegAudio || f.endsWith(`.${ext}`)));
-                    if (matching) {
-                        downloadedFile = path.join(uploadDir, matching);
-                    }
-                } catch(e){}
-            }
-
-            if (!downloadedFile || !fs.existsSync(downloadedFile)) {
-                return reject(new Error('Media file could not be finalized. Please try again.'));
-            }
-
-            if (needsDirectFfmpegAudio) {
-                const br = (quality === '128' || quality === '128k') ? '128k' : ((quality === '192' || quality === '192k') ? '192k' : '320k');
-                const finalMp3Name = `social_${timestamp}_audio.mp3`;
-                const finalMp3Path = path.join(uploadDir, finalMp3Name);
-                if (clientId) sendProgress(clientId, `Encoding crystal-clear ${br} MP3 audio...`, 'processing');
-                const ffProc = require('child_process').spawn(ffmpegBin, ['-y', '-i', downloadedFile, '-vn', '-c:a', 'libmp3lame', '-b:a', br, finalMp3Path], { windowsHide: true });
-                let ffErr = '';
-                ffProc.stderr.on('data', d => { ffErr += d.toString(); });
-                ffProc.on('close', ffCode => {
-                    try { if (fs.existsSync(downloadedFile)) fs.unlinkSync(downloadedFile); } catch(e){}
-                    if (ffCode !== 0 || !fs.existsSync(finalMp3Path)) {
-                        return reject(new Error('Audio encoding failed: ' + (ffErr.slice(-200) || `exit ${ffCode}`)));
-                    }
-                    resolve({
-                        filePath: finalMp3Path,
-                        fileName: finalMp3Name,
-                        downloadUrl: `/uploads/${finalMp3Name}`,
-                        title: title
-                    });
-                });
-                return;
-            }
-
-            const baseName = path.basename(downloadedFile);
-            resolve({
-                filePath: downloadedFile,
-                fileName: baseName,
-                downloadUrl: `/uploads/${baseName}`,
-                title: title
+        try {
+            const pyRes = require('child_process').spawnSync(pyCmd, ['-c', pyFallbackScript, targetUrl, format, qTarget, String(timestamp), uploadDir, ffBin], {
+                encoding: 'utf8', timeout: 60000, windowsHide: true
             });
+            if (pyRes.status === 0 && pyRes.stdout) {
+                const info = JSON.parse(pyRes.stdout.trim().split('\n').pop());
+                if (info.filePath && fs.existsSync(info.filePath)) {
+                    const baseName = path.basename(info.filePath);
+                    return { filePath: info.filePath, fileName: baseName, downloadUrl: `/uploads/${baseName}`, title: info.title || 'YouTube_Media' };
+                }
+            }
+        } catch (pyErr) {
+            console.warn('[YouTube pytubefix fallback note]:', pyErr.message);
+        }
+
+        const saveExternalToFile = (streamUrl, destPath, redirects = 0) => new Promise((res, rej) => {
+            if (redirects > 4) return rej(new Error('Too many redirects'));
+            const mod = streamUrl.startsWith('https') ? https : http;
+            const req = mod.get(streamUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36' }, timeout: 45000 }, (r) => {
+                if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) {
+                    r.resume();
+                    return saveExternalToFile(new URL(r.headers.location, streamUrl).toString(), destPath, redirects + 1).then(res, rej);
+                }
+                if (r.statusCode < 200 || r.statusCode >= 300) { r.resume(); return rej(new Error('HTTP ' + r.statusCode)); }
+                const ws = fs.createWriteStream(destPath);
+                r.pipe(ws);
+                ws.on('finish', () => fs.existsSync(destPath) && fs.statSync(destPath).size > 4096 ? res(destPath) : rej(new Error('Small file')));
+                ws.on('error', rej);
+            });
+            req.on('error', rej);
+            req.on('timeout', () => { req.destroy(); rej(new Error('timeout')); });
         });
-    });
+
+        try {
+            const clipto = await httpJsonRequest('https://www.clipto.com/api/youtube', 'POST', { url: targetUrl }, { 'Origin': 'https://www.clipto.com', 'Referer': 'https://www.clipto.com/' }, 14000);
+            if (clipto && Array.isArray(clipto.medias)) {
+                const cTitle = clipto.title || 'YouTube_Media';
+                if (format === 'audio') {
+                    const aud = clipto.medias.find(m => m && m.type === 'audio' && m.url) || clipto.medias.find(m => m && m.url);
+                    if (aud && aud.url) {
+                        const rawA = path.join(uploadDir, `yt_clip_raw_${timestamp}.dat`);
+                        const finalA = path.join(uploadDir, `social_${timestamp}_clip.mp3`);
+                        await saveExternalToFile(aud.url, rawA);
+                        const br = (quality === '128' || quality === '128k') ? '128k' : ((quality === '192' || quality === '192k') ? '192k' : '320k');
+                        await new Promise((rOk, rErr) => {
+                            const fp = require('child_process').spawn(ffBin, ['-y', '-i', rawA, '-vn', '-c:a', 'libmp3lame', '-b:a', br, finalA], { windowsHide: true });
+                            fp.on('close', c => c === 0 ? rOk() : rErr(new Error('MP3 fail')));
+                        });
+                        try { fs.unlinkSync(rawA); } catch (_) { }
+                        return { filePath: finalA, fileName: path.basename(finalA), downloadUrl: `/uploads/${path.basename(finalA)}`, title: cTitle };
+                    }
+                } else {
+                    const vids = clipto.medias.filter(m => m && m.url && m.videoAvailable !== false && (m.type === 'video' || !m.type))
+                        .sort((a, b) => (parseInt(String(b.quality || '').replace(/[^\d]/g, ''), 10) || 0) - (parseInt(String(a.quality || '').replace(/[^\d]/g, ''), 10) || 0));
+                    const picked = vids.find(v => (parseInt(String(v.quality || '').replace(/[^\d]/g, ''), 10) || 0) <= hTarget) || vids[0];
+                    if (picked && picked.url) {
+                        const outV = path.join(uploadDir, `social_${timestamp}_clip.mp4`);
+                        await saveExternalToFile(picked.url, outV);
+                        return { filePath: outV, fileName: path.basename(outV), downloadUrl: `/uploads/${path.basename(outV)}`, title: cTitle };
+                    }
+                }
+            }
+        } catch (clipErr) { console.warn('[YouTube Clipto fallback note]:', clipErr.message); }
+
+        try {
+            const pipedRes = await downloadYouTubeViaPiped(ytMatch ? ytMatch[1] : targetUrl, format, qTarget, timestamp, uploadDir, ffBin, clientId);
+            if (pipedRes) return pipedRes;
+        } catch (pipedErr) {
+            console.warn('[YouTube Piped fallback note]:', pipedErr.message);
+        }
+    }
+
+    // Facebook Auto Max-HD Fallback Cascade (Clipto -> Nayan from index.js)
+    if (isFacebookUrl) {
+        const timestamp = Date.now();
+        const fbSaveUrl = (u, dest, redir = 0) => new Promise((res, rej) => {
+            if (redir > 4) return rej(new Error('Too many redirects'));
+            const mod = u.startsWith('https') ? https : http;
+            const req = mod.get(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36', 'Referer': 'https://www.facebook.com/' }, timeout: 35000 }, (r) => {
+                if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) {
+                    r.resume();
+                    return fbSaveUrl(new URL(r.headers.location, u).toString(), dest, redir + 1).then(res, rej);
+                }
+                if (r.statusCode < 200 || r.statusCode >= 300) { r.resume(); return rej(new Error('HTTP ' + r.statusCode)); }
+                const ws = fs.createWriteStream(dest);
+                r.pipe(ws);
+                ws.on('finish', () => fs.existsSync(dest) && fs.statSync(dest).size > 4096 ? res(dest) : rej(new Error('Invalid FB media')));
+                ws.on('error', rej);
+            });
+            req.on('error', rej);
+            req.on('timeout', () => { req.destroy(); rej(new Error('FB stream timeout')); });
+        });
+        try {
+            const clp = await httpJsonRequest('https://www.clipto.com/api/youtube', 'POST', { url: targetUrl }, { 'Origin': 'https://www.clipto.com', 'Referer': 'https://www.clipto.com/' }, 14000);
+            const medias = (clp && Array.isArray(clp.medias)) ? clp.medias : [];
+            const hdSorted = [...medias.filter(m => /hd|1080|720/i.test(String(m?.quality || ''))), ...medias.filter(m => !/hd|1080|720/i.test(String(m?.quality || '')))];
+            for (const m of hdSorted) {
+                if (!m || !m.url) continue;
+                try {
+                    const outP = path.join(uploadDir, `social_${timestamp}_fb.mp4`);
+                    await fbSaveUrl(m.url, outP);
+                    if (format === 'audio') {
+                        const mp3P = path.join(uploadDir, `social_${timestamp}_fb.mp3`);
+                        await new Promise((rOk, rErr) => require('child_process').spawn(ffBin, ['-y', '-i', outP, '-vn', '-c:a', 'libmp3lame', '-b:a', '320k', mp3P], { windowsHide: true }).on('close', c => c === 0 ? rOk() : rErr(new Error('mp3 fail'))));
+                        try { fs.unlinkSync(outP); } catch (_) { }
+                        return { filePath: mp3P, fileName: path.basename(mp3P), downloadUrl: `/uploads/${path.basename(mp3P)}`, title: clp.title || 'Facebook_Audio' };
+                    }
+                    return { filePath: outP, fileName: path.basename(outP), downloadUrl: `/uploads/${path.basename(outP)}`, title: clp.title || 'Facebook_HD_Video' };
+                } catch (_) { }
+            }
+        } catch (_) { }
+    }
+
+    const platformName = isYouTubeUrl ? 'YouTube' : (isFacebookUrl ? 'Facebook' : (isTikTokUrl ? 'TikTok' : 'Media'));
+    const stderrTxt = String(lastErr && (lastErr.stderr || lastErr.message) || '');
+    if (/Private video|Video unavailable|This video is unavailable/i.test(stderrTxt)) {
+        throw new Error(`This ${platformName} video is private or unavailable.`);
+    }
+    throw new Error(`Could not download ${platformName} media. Please verify that the link is public and try again.`);
 }
 
 function runForcedAlignment(audioFilePath, transcriptText, wordsLimit = 3, clientId) {
@@ -3316,7 +3634,7 @@ function runForcedAlignment(audioFilePath, transcriptText, wordsLimit = 3, clien
         });
 
         pythonProcess.on('close', (code) => {
-            try { fs.unlinkSync(tempTextFile); } catch(e){}
+            try { fs.unlinkSync(tempTextFile); } catch (e) { }
             try {
                 let jsonStr = dataStr.trim();
                 const jsonStart = jsonStr.indexOf('{"');
@@ -3356,7 +3674,7 @@ function getAudioSpeechIntervals(filePath, totalDurationSecs) {
             let m;
             while ((m = reStart.exec(out)) !== null) silences.push({ type: 'start', t: parseFloat(m[1]) });
             while ((m = reEnd.exec(out)) !== null) silences.push({ type: 'end', t: parseFloat(m[1]) });
-            
+
             const dur = (totalDurationSecs && totalDurationSecs > 0) ? totalDurationSecs : 1800;
             const silenceRanges = [];
             let curStart = null;
@@ -3471,12 +3789,12 @@ async function downloadYouTubeViaPiped(videoId, format, quality, timestamp, outD
                 info = parsed;
                 break;
             }
-        } catch (e) {}
+        } catch (e) { }
     }
     if (!info) return null;
 
     const title = info.title || `YouTube_${videoId}`;
-    const qHeight = String(quality).includes('360') ? 360 : (String(quality).includes('480') ? 480 : (String(quality).includes('720') ? 720 : 1080));
+    const qHeight = parseQualityHeightTarget(quality);
     const vAll = (info.videoStreams || []).filter(s => s && s.url);
     const aAll = (info.audioStreams || []).filter(s => s && s.url);
     const progressive = vAll.filter(s => !s.videoOnly && (s.format === 'MPEG_4' || (s.mimeType || '').includes('mp4')));
@@ -3535,7 +3853,7 @@ async function downloadYouTubeViaPiped(videoId, format, quality, timestamp, outD
             ff.on('close', c => c === 0 && fs.existsSync(mp3Path) ? res() : rej(new Error('MP3 encode exit ' + c)));
             ff.on('error', rej);
         });
-        try { if (fs.existsSync(rawTmp)) fs.unlinkSync(rawTmp); } catch (e) {}
+        try { if (fs.existsSync(rawTmp)) fs.unlinkSync(rawTmp); } catch (e) { }
         const baseName = path.basename(mp3Path);
         const infoProbe = await probeMediaInfo(mp3Path);
         const actualBr = infoProbe.kbps ? `${infoProbe.kbps}kbps MP3` : `${br} MP3`;
@@ -3570,7 +3888,7 @@ async function downloadYouTubeViaPiped(videoId, format, quality, timestamp, outD
             ff.on('close', c => c === 0 && fs.existsSync(mp4Path) ? res() : rej(new Error('Mux exit ' + c)));
             ff.on('error', rej);
         });
-        try { fs.unlinkSync(vTmp); fs.unlinkSync(aTmp); } catch (e) {}
+        try { fs.unlinkSync(vTmp); fs.unlinkSync(aTmp); } catch (e) { }
     } else {
         const sortedProg = combinedFallback.slice().sort((a, b) => parseH(b) - parseH(a));
         const chosen = sortedProg.find(s => parseH(s) <= qHeight) || sortedProg[0] || vAll[0];
@@ -3598,13 +3916,13 @@ function extractAudioChunk(filePath, startSec, durationSec) {
             if (!err && fs.existsSync(chunkPath)) {
                 try {
                     const buf = fs.readFileSync(chunkPath);
-                    fs.unlink(chunkPath, () => {});
+                    fs.unlink(chunkPath, () => { });
                     return resolve(buf);
-                } catch(e) {
+                } catch (e) {
                     return reject(e);
                 }
             }
-            if (fs.existsSync(chunkPath)) fs.unlink(chunkPath, () => {});
+            if (fs.existsSync(chunkPath)) fs.unlink(chunkPath, () => { });
             reject(err || new Error('Failed to extract audio chunk'));
         });
     });
@@ -3718,17 +4036,17 @@ function extractFullAudio(filePath) {
             if (!err && fs.existsSync(outPath)) {
                 try {
                     const buf = fs.readFileSync(outPath);
-                    fs.unlink(outPath, () => {});
+                    fs.unlink(outPath, () => { });
                     return resolve(buf);
-                } catch(e) {
+                } catch (e) {
                     return reject(e);
                 }
             }
-            if (fs.existsSync(outPath)) fs.unlink(outPath, () => {});
+            if (fs.existsSync(outPath)) fs.unlink(outPath, () => { });
             try {
                 const directBuf = fs.readFileSync(filePath);
                 return resolve(directBuf);
-            } catch(e) {
+            } catch (e) {
                 return reject(err || new Error('Failed to extract full audio'));
             }
         });
@@ -3777,7 +4095,7 @@ function buildCapCutSrt(wordsList, wordsLimit = 1, targetLanguage = 'Sinhala') {
     if (!wordsList || wordsList.length === 0) return '';
     const isSinhala = (targetLanguage === 'Sinhala' || targetLanguage === 'si');
     const sorted = [...wordsList].sort((a, b) => a.start - b.start);
-    
+
     // Deduplicate overlapping words
     const cleanWords = [];
     for (const w of sorted) {
@@ -3810,7 +4128,7 @@ function buildCapCutSrt(wordsList, wordsLimit = 1, targetLanguage = 'Sinhala') {
         if (reachedLimit || isPause || durationTooLong || charLenTooLong || !nextW) {
             const bStart = curGroup[0].start;
             let bEnd = curGroup[curGroup.length - 1].end;
-            
+
             // Subtitle ends when vocalization ends, never overlaps next word
             if (nextW && bEnd > nextW.start) {
                 bEnd = Math.max(bStart + 0.15, nextW.start - 0.03);
@@ -3870,11 +4188,11 @@ function extractAudioChunkBuffer(filePath, startSec, durationSec) {
             if (!err && fs.existsSync(outAudioPath)) {
                 try {
                     const audioBuf = fs.readFileSync(outAudioPath);
-                    fs.unlink(outAudioPath, () => {});
+                    fs.unlink(outAudioPath, () => { });
                     return resolve(audioBuf);
-                } catch(e) {}
+                } catch (e) { }
             }
-            try { if (fs.existsSync(outAudioPath)) fs.unlinkSync(outAudioPath); } catch(e){}
+            try { if (fs.existsSync(outAudioPath)) fs.unlinkSync(outAudioPath); } catch (e) { }
             resolve(null);
         });
     });
@@ -3883,10 +4201,10 @@ function extractAudioChunkBuffer(filePath, startSec, durationSec) {
 function shiftSrtTimestamps(srtText, offsetSec) {
     if (!srtText || offsetSec === 0) return srtText;
     const offsetMs = Math.round(offsetSec * 1000);
-    
+
     // Universal regex matching any SRT timestamp interval: (HH:)?MM:SS([,. ]mmm)? --> (HH:)?MM:SS([,. ]mmm)?
     const timeRegex = /(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[,\.](\d{1,3}))?\s*-->\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[,\.](\d{1,3}))?/g;
-    
+
     function toMs(h, m, s, ms) {
         const hh = parseInt(h || '0', 10);
         const mm = parseInt(m || '0', 10);
@@ -3894,7 +4212,7 @@ function shiftSrtTimestamps(srtText, offsetSec) {
         const millis = parseInt((ms || '0').padEnd(3, '0').slice(0, 3), 10);
         return (hh * 3600000) + (mm * 60000) + (ss * 1000) + millis;
     }
-    
+
     function msToSrt(ms) {
         const pad = (n, z = 2) => ('00' + n).slice(-z);
         const hrs = Math.floor(ms / 3600000);
@@ -3903,7 +4221,7 @@ function shiftSrtTimestamps(srtText, offsetSec) {
         const millis = Math.floor(ms % 1000);
         return `${pad(hrs)}:${pad(mins)}:${pad(secs)},${pad(millis, 3)}`;
     }
-    
+
     return srtText.replace(timeRegex, (match, h1, m1, s1, ms1, h2, m2, s2, ms2) => {
         const startMs = Math.max(0, toMs(h1, m1, s1, ms1) + offsetMs);
         const endMs = Math.max(startMs + 100, toMs(h2, m2, s2, ms2) + offsetMs);
@@ -4014,7 +4332,7 @@ function snapSrtToWavSpeechEnvelope(srtText, wavPath) {
     } catch (e) {
         return srtText;
     } finally {
-        try { if (fd !== null) fs.closeSync(fd); } catch (e) {}
+        try { if (fd !== null) fs.closeSync(fd); } catch (e) { }
     }
 }
 
@@ -4234,7 +4552,7 @@ const server = http.createServer(async (req, res) => {
             pReq.on('error', (err) => {
                 if (process.platform === 'win32' && err && err.code === 'ECONNREFUSED') {
                     let parsedBody = {};
-                    try { parsedBody = phpBody ? JSON.parse(phpBody) : {}; } catch (_) {}
+                    try { parsedBody = phpBody ? JSON.parse(phpBody) : {}; } catch (_) { }
                     const fb = handleWinLocalPhpFallback(req.method, pathname, parsedUrl.query, parsedBody);
                     res.writeHead(fb.status, { ...headers, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
                     return res.end(JSON.stringify(fb.data));
@@ -4253,7 +4571,7 @@ const server = http.createServer(async (req, res) => {
         if (originHeader && !isOriginTrusted) {
             console.warn(`[CapZone Shield] 🚨 Blocked unauthorized API access attempt from untrusted origin: "${originHeader}" on "${pathname}" (IP: ${clientIp})`);
             res.writeHead(403, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({ 
+            return res.end(JSON.stringify({
                 error: 'Access Denied: API request from unauthorized origin or domain is strictly blocked by CapZone Security Engine.',
                 code: 'FORBIDDEN_ORIGIN'
             }));
@@ -4309,7 +4627,7 @@ const server = http.createServer(async (req, res) => {
                 }
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ ok: true, active: true }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: 'Invalid verification payload' }));
             }
@@ -4335,7 +4653,7 @@ const server = http.createServer(async (req, res) => {
                     res.writeHead(403, { 'Content-Type': 'application/json' });
                     return res.end(JSON.stringify({ success: false, error: verification.error || 'Turnstile verification failed' }));
                 }
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 return res.end(JSON.stringify({ success: false, error: e.message }));
             }
@@ -4346,20 +4664,20 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/turnstile/config') {
         loadSecConfig();
         const effectiveSiteKey = process.env.TURNSTILE_SITE_KEY || secConfig.turnstile_site_key || '0x4AAAAAAFTt3WlfzARJ26K-';
-        res.writeHead(200, { 
+        res.writeHead(200, {
             'Content-Type': 'application/json',
             'Cache-Control': 'no-store, no-cache, must-revalidate'
         });
-        return res.end(JSON.stringify({ 
+        return res.end(JSON.stringify({
             enabled: secConfig.turnstile_enabled !== false,
             mode: secConfig.turnstile_mode || 'interactive',
-            siteKey: effectiveSiteKey 
+            siteKey: effectiveSiteKey
         }));
     }
 
     if (req.method === 'GET' && pathname === '/api/admin/security-config') {
         loadSecConfig();
-        res.writeHead(200, { 
+        res.writeHead(200, {
             'Content-Type': 'application/json',
             'Cache-Control': 'no-store, no-cache, must-revalidate'
         });
@@ -4380,7 +4698,7 @@ const server = http.createServer(async (req, res) => {
                 saveSecConfig();
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true, config: secConfig }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -4412,18 +4730,18 @@ const server = http.createServer(async (req, res) => {
 
                 if (user && user.is_google && !user.password) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
-                    return res.end(JSON.stringify({ 
-                        success: false, 
+                    return res.end(JSON.stringify({
+                        success: false,
                         isGoogle: true,
-                        error: 'මෙම ගිණුම Google හරහා සාදන ලද්දකි. කරුණාකර "Sign In With Google" බොත්තම භාවිතා කරන්න.' 
+                        error: 'මෙම ගිණුම Google හරහා සාදන ලද්දකි. කරුණාකර "Sign In With Google" බොත්තම භාවිතා කරන්න.'
                     }));
                 }
 
                 if (!user || user.password !== cleanPass) {
                     res.writeHead(401, { 'Content-Type': 'application/json' });
-                    return res.end(JSON.stringify({ 
-                        success: false, 
-                        error: 'මුරපදය හෝ Email/Username වැරදියි. කරුණාකර නැවත උත්සාහ කරන්න.' 
+                    return res.end(JSON.stringify({
+                        success: false,
+                        error: 'මුරපදය හෝ Email/Username වැරදියි. කරුණාකර නැවත උත්සාහ කරන්න.'
                     }));
                 }
 
@@ -4453,7 +4771,7 @@ const server = http.createServer(async (req, res) => {
                             if (uRec) {
                                 await auth.updateUser(uRec.uid, { password: cleanPass });
                             }
-                        } catch(fbGetErr) {
+                        } catch (fbGetErr) {
                             if (fbGetErr.code === 'auth/user-not-found') {
                                 await auth.createUser({
                                     email: user.email,
@@ -4464,7 +4782,7 @@ const server = http.createServer(async (req, res) => {
                         }
                     })().catch(e => console.warn('[Firebase Sync] notice:', e.message));
                 }
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -4486,8 +4804,8 @@ const server = http.createServer(async (req, res) => {
 
                 if (!isStrongPassword(newPassword)) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
-                    return res.end(JSON.stringify({ 
-                        error: 'නව මුරපදය ප්‍රමාණවත් තරම් ශක්තිමත් නැත! අවම වශයෙන් අකුරු 8ක්, ඉංග්‍රීසි අකුරු සහ අංක අඩංගු විය යුතුය.' 
+                    return res.end(JSON.stringify({
+                        error: 'නව මුරපදය ප්‍රමාණවත් තරම් ශක්තිමත් නැත! අවම වශයෙන් අකුරු 8ක්, ඉංග්‍රීසි අකුරු සහ අංක අඩංගු විය යුතුය.'
                     }));
                 }
 
@@ -4514,7 +4832,7 @@ const server = http.createServer(async (req, res) => {
                             if (uRec) {
                                 await auth.updateUser(uRec.uid, { password: newPassword });
                             }
-                        } catch(fbGetErr) {
+                        } catch (fbGetErr) {
                             if (fbGetErr.code === 'auth/user-not-found') {
                                 await auth.createUser({
                                     email: normEmail,
@@ -4523,14 +4841,14 @@ const server = http.createServer(async (req, res) => {
                                 });
                             }
                         }
-                    } catch(fbErr) {
+                    } catch (fbErr) {
                         console.warn('Firebase Admin password sync error:', fbErr.message);
                     }
                 }
 
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true, message: 'Password updated successfully' }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -4600,10 +4918,10 @@ const server = http.createServer(async (req, res) => {
             res.writeHead(400);
             return res.end("Invalid file name");
         }
-        
+
         const uploadDir = path.join(__dirname, 'uploads');
         const filePath = path.join(uploadDir, fileName);
-        
+
         if (!fs.existsSync(filePath)) {
             if (fs.existsSync(filePath + '.enc')) {
                 const ext = path.extname(fileName).toLowerCase();
@@ -4635,7 +4953,7 @@ const server = http.createServer(async (req, res) => {
             res.writeHead(404);
             return res.end("File not found on server");
         }
-        
+
         const stat = fs.statSync(filePath);
         const ext = path.extname(fileName).toLowerCase();
         const mimeTypes = {
@@ -4731,7 +5049,7 @@ const server = http.createServer(async (req, res) => {
         if (progressResults.has(clientId)) {
             try {
                 res.write(`data: ${JSON.stringify(progressResults.get(clientId))}\n\n`);
-            } catch (e) {}
+            } catch (e) { }
         } else {
             res.write(':\n\n');
         }
@@ -4739,7 +5057,7 @@ const server = http.createServer(async (req, res) => {
         const keepAlive = setInterval(() => {
             try {
                 if (!res.destroyed && !res.writableEnded) res.write(':\n\n');
-            } catch(e) {}
+            } catch (e) { }
         }, 10000);
         req.on('close', () => {
             clearInterval(keepAlive);
@@ -4781,10 +5099,10 @@ const server = http.createServer(async (req, res) => {
             return res.end(JSON.stringify({ error: 'email required' }));
         }
         const normEmail = email.toLowerCase().trim();
-        
+
         // If explicitly deleted by Admin
         if (deletedUsersSet.has(normEmail)) {
-            res.writeHead(403, { 
+            res.writeHead(403, {
                 ...headers,
                 'Content-Type': 'application/json',
                 'Cache-Control': 'no-store, no-cache, must-revalidate'
@@ -4794,7 +5112,7 @@ const server = http.createServer(async (req, res) => {
 
         const user = getUser(normEmail, false);
         if (!user || user.active === false) {
-            res.writeHead(403, { 
+            res.writeHead(403, {
                 ...headers,
                 'Content-Type': 'application/json',
                 'Cache-Control': 'no-store, no-cache, must-revalidate'
@@ -4802,7 +5120,7 @@ const server = http.createServer(async (req, res) => {
             return res.end(JSON.stringify({ error: 'Account not found or deactivated', deleted: true, active: false }));
         }
 
-        res.writeHead(200, { 
+        res.writeHead(200, {
             ...headers,
             'Content-Type': 'application/json',
             'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
@@ -4813,8 +5131,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/admin/srt-users') {
         try {
             await syncFirebaseUsersToDB();
-        } catch(syncErr) {}
-        res.writeHead(200, { 
+        } catch (syncErr) { }
+        res.writeHead(200, {
             'Content-Type': 'application/json',
             'Access-Control-Allow-Origin': '*',
             'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
@@ -4830,7 +5148,7 @@ const server = http.createServer(async (req, res) => {
                 const data = JSON.parse(body);
                 const email = (data.email || '').toLowerCase().trim();
                 if (!email) throw new Error('Email is required');
-                
+
                 // Admin update is authoritative: ensure un-blacklisted
                 unmarkUserDeleted(email);
 
@@ -4844,7 +5162,7 @@ const server = http.createServer(async (req, res) => {
                                 if (userRecord) {
                                     await auth.updateUser(userRecord.uid, { password: data.updates.password });
                                 }
-                            } catch(fbGetErr) {
+                            } catch (fbGetErr) {
                                 if (fbGetErr.code === 'auth/user-not-found') {
                                     await auth.createUser({ email, password: data.updates.password });
                                 }
@@ -4858,7 +5176,7 @@ const server = http.createServer(async (req, res) => {
                 const updated = updateUser(email, data.updates);
                 res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                 res.end(JSON.stringify({ success: true, user: updated }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -4875,7 +5193,7 @@ const server = http.createServer(async (req, res) => {
                 const rawEmail = data.email || '';
                 const normEmail = rawEmail.toLowerCase().trim();
                 if (!normEmail) throw new Error('Email is required');
-                
+
                 let firebaseDeleted = false;
                 let targetUid = null;
                 try {
@@ -4894,18 +5212,18 @@ const server = http.createServer(async (req, res) => {
                         if (!targetUid) {
                             try {
                                 const listResult = await auth.listUsers(1000);
-                                const found = listResult.users.find(u => 
+                                const found = listResult.users.find(u =>
                                     (u.email && u.email.toLowerCase().trim() === normEmail) ||
                                     (u.providerData && u.providerData.some(p => p.email && p.email.toLowerCase().trim() === normEmail))
                                 );
                                 if (found) targetUid = found.uid;
-                            } catch(listErr) {
+                            } catch (listErr) {
                                 console.warn('[Firebase listUsers error]:', listErr.message);
                             }
                         }
 
                         if (targetUid) {
-                            try { await auth.revokeRefreshTokens(targetUid); } catch(rErr){}
+                            try { await auth.revokeRefreshTokens(targetUid); } catch (rErr) { }
                             await auth.deleteUser(targetUid);
                             firebaseDeleted = true;
                             console.log(`[Firebase Admin] Revoked tokens & deleted user ${normEmail} (UID: ${targetUid})`);
@@ -4914,7 +5232,7 @@ const server = http.createServer(async (req, res) => {
                 } catch (fbErr) {
                     console.error('[Firebase user deletion error]:', fbErr.message);
                 }
-                
+
                 const deleted = deleteUser(normEmail);
 
                 // Deep wipe all user projects from Telegram, local disk, and databases
@@ -4926,7 +5244,7 @@ const server = http.createServer(async (req, res) => {
                         if (proj.telegram_msg_id) {
                             try {
                                 deleteFromTelegram(proj.telegram_msg_id, TELEGRAM_PROJECTS_CHAT_ID);
-                            } catch (tgDelErr) {}
+                            } catch (tgDelErr) { }
                         }
                         let relUpload = null;
                         if (proj.media_url && typeof proj.media_url === 'string') {
@@ -4935,8 +5253,8 @@ const server = http.createServer(async (req, res) => {
                         }
                         if (relUpload) {
                             const localFile = path.join(__dirname, relUpload);
-                            try { if (fs.existsSync(localFile)) fs.unlinkSync(localFile); } catch(e){}
-                            try { if (fs.existsSync(localFile + '.enc')) fs.unlinkSync(localFile + '.enc'); } catch(e){}
+                            try { if (fs.existsSync(localFile)) fs.unlinkSync(localFile); } catch (e) { }
+                            try { if (fs.existsSync(localFile + '.enc')) fs.unlinkSync(localFile + '.enc'); } catch (e) { }
                         }
                     }
 
@@ -4948,27 +5266,27 @@ const server = http.createServer(async (req, res) => {
                     }
 
                     // Remove from SQLite DB
-                    db.run('DELETE FROM UserProjects WHERE LOWER(email) = ?', [normEmail], function(err) {
+                    db.run('DELETE FROM UserProjects WHERE LOWER(email) = ?', [normEmail], function (err) {
                         if (err) console.error('[SQLite Wipe Error]:', err.message);
                     });
                 } catch (wipeErr) {
                     console.error('[User Projects Wipe Error]:', wipeErr.message);
                 }
 
-                res.writeHead(200, { 
+                res.writeHead(200, {
                     'Content-Type': 'application/json',
                     'Access-Control-Allow-Origin': '*'
                 });
-                res.end(JSON.stringify({ 
-                    success: true, 
-                    deleted: true, 
+                res.end(JSON.stringify({
+                    success: true,
+                    deleted: true,
                     email: normEmail,
-                    firebaseDeleted, 
+                    firebaseDeleted,
                     projectsWiped: wipedProjectsCount,
-                    message: "User account, database records, Telegram backups and project files completely wiped." 
+                    message: "User account, database records, Telegram backups and project files completely wiped."
                 }));
-            } catch(e) {
-                res.writeHead(400, { 
+            } catch (e) {
+                res.writeHead(400, {
                     'Content-Type': 'application/json',
                     'Access-Control-Allow-Origin': '*'
                 });
@@ -4993,7 +5311,7 @@ const server = http.createServer(async (req, res) => {
                 }
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true, user: user }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -5019,15 +5337,15 @@ const server = http.createServer(async (req, res) => {
                 if (deletedUsersSet.has(rawEmail)) {
                     if (!isFreshLogin) {
                         // Stale dashboard session trying to stay alive -> reject and force logout
-                        res.writeHead(403, { 
+                        res.writeHead(403, {
                             'Content-Type': 'application/json',
                             'Access-Control-Allow-Origin': '*',
                             'Cache-Control': 'no-store, no-cache, must-revalidate'
                         });
-                        return res.end(JSON.stringify({ 
-                            error: 'Account has been deleted by administrator', 
-                            deleted: true, 
-                            active: false 
+                        return res.end(JSON.stringify({
+                            error: 'Account has been deleted by administrator',
+                            deleted: true,
+                            active: false
                         }));
                     } else {
                         // User is deliberately logging in fresh from login page -> unmark and initialize fresh account!
@@ -5075,12 +5393,12 @@ const server = http.createServer(async (req, res) => {
                 delete sanitizedUser.api_key;
                 delete sanitizedUser.password;
                 res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ 
-                    success: true, 
-                    user: sanitizedUser, 
-                    hasCustomKey: !!(user.api_key && user.api_key !== 'default') 
+                res.end(JSON.stringify({
+                    success: true,
+                    user: sanitizedUser,
+                    hasCustomKey: !!(user.api_key && user.api_key !== 'default')
                 }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -5106,7 +5424,7 @@ const server = http.createServer(async (req, res) => {
                 const status = await checkUserAccountStatus(normEmail);
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify(status));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -5129,8 +5447,8 @@ const server = http.createServer(async (req, res) => {
 
                 if (!isStrongPassword(password)) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
-                    return res.end(JSON.stringify({ 
-                        error: 'මුරපදය ප්‍රමාණවත් තරම් ශක්තිමත් නැත! කරුණාකර අවම වශයෙන් අකුරු 8ක්, ඉංග්‍රීසි අකුරු සහ අංක (numbers) ඇතුළත් කරන්න.' 
+                    return res.end(JSON.stringify({
+                        error: 'මුරපදය ප්‍රමාණවත් තරම් ශක්තිමත් නැත! කරුණාකර අවම වශයෙන් අකුරු 8ක්, ඉංග්‍රීසි අකුරු සහ අංක (numbers) ඇතුළත් කරන්න.'
                     }));
                 }
 
@@ -5139,17 +5457,17 @@ const server = http.createServer(async (req, res) => {
                 if (accountStatus.exists) {
                     if (accountStatus.isGoogle) {
                         res.writeHead(409, { 'Content-Type': 'application/json' });
-                        return res.end(JSON.stringify({ 
-                            conflict: true, 
-                            isGoogle: true, 
-                            message: 'මෙම Gmail ලිපිනයෙන් දැනටමත් Google හරහා Login වී ඇත. කරුණාකර "Sign in with Google" භාවිතා කරන්න.' 
+                        return res.end(JSON.stringify({
+                            conflict: true,
+                            isGoogle: true,
+                            message: 'මෙම Gmail ලිපිනයෙන් දැනටමත් Google හරහා Login වී ඇත. කරුණාකර "Sign in with Google" භාවිතා කරන්න.'
                         }));
                     } else {
                         res.writeHead(409, { 'Content-Type': 'application/json' });
-                        return res.end(JSON.stringify({ 
-                            conflict: true, 
-                            isGoogle: false, 
-                            message: 'මෙම Gmail ලිපිනයෙන් දැනටමත් ගිණුමක් ලියාපදිංචි වී ඇත. කරුණාකර Login වන්න.' 
+                        return res.end(JSON.stringify({
+                            conflict: true,
+                            isGoogle: false,
+                            message: 'මෙම Gmail ලිපිනයෙන් දැනටමත් ගිණුමක් ලියාපදිංචි වී ඇත. කරුණාකර Login වන්න.'
                         }));
                     }
                 }
@@ -5159,8 +5477,8 @@ const server = http.createServer(async (req, res) => {
                 if (existing && (Date.now() - existing.createdAt < 45000)) {
                     const waitSec = Math.ceil((45000 - (Date.now() - existing.createdAt)) / 1000);
                     res.writeHead(429, { 'Content-Type': 'application/json' });
-                    return res.end(JSON.stringify({ 
-                        error: `කරුණාකර තත්පර ${waitSec}ක් රැඳී සිට නැවත OTP එකක් ලබාගන්න.` 
+                    return res.end(JSON.stringify({
+                        error: `කරුණාකර තත්පර ${waitSec}ක් රැඳී සිට නැවත OTP එකක් ලබාගන්න.`
                     }));
                 }
 
@@ -5177,13 +5495,13 @@ const server = http.createServer(async (req, res) => {
 
                 const emailRes = await sendCapzoneOtpEmail({ to: normEmail, otp, type: 'signup', name });
                 res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ 
-                    success: true, 
-                    message: 'OTP_SENT', 
+                res.end(JSON.stringify({
+                    success: true,
+                    message: 'OTP_SENT',
                     email: normEmail,
                     mailSent: emailRes.success
                 }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -5242,13 +5560,13 @@ const server = http.createServer(async (req, res) => {
                                 password: finalPassword,
                                 displayName: finalName
                             });
-                        } catch(fbErr) {
+                        } catch (fbErr) {
                             if (fbErr.code === 'auth/email-already-exists') {
                                 const uRec = await auth.getUserByEmail(normEmail);
                                 if (uRec) await auth.updateUser(uRec.uid, { password: finalPassword });
                             }
                         }
-                    } catch(e) {}
+                    } catch (e) { }
                 }
 
                 // Save user in usersDB
@@ -5262,7 +5580,7 @@ const server = http.createServer(async (req, res) => {
 
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true, message: 'ACCOUNT_CREATED', user: user }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -5295,8 +5613,8 @@ const server = http.createServer(async (req, res) => {
                 if (existing && (Date.now() - existing.createdAt < 45000)) {
                     const waitSec = Math.ceil((45000 - (Date.now() - existing.createdAt)) / 1000);
                     res.writeHead(429, { 'Content-Type': 'application/json' });
-                    return res.end(JSON.stringify({ 
-                        error: `කරුණාකර තත්පර ${waitSec}ක් රැඳී සිට නැවත OTP එකක් ලබාගන්න.` 
+                    return res.end(JSON.stringify({
+                        error: `කරුණාකර තත්පර ${waitSec}ක් රැඳී සිට නැවත OTP එකක් ලබාගන්න.`
                     }));
                 }
 
@@ -5311,14 +5629,14 @@ const server = http.createServer(async (req, res) => {
 
                 const emailRes = await sendCapzoneOtpEmail({ to: normEmail, otp, type: 'forgot_password' });
                 res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ 
-                    success: true, 
-                    message: 'OTP_SENT', 
+                res.end(JSON.stringify({
+                    success: true,
+                    message: 'OTP_SENT',
                     email: normEmail,
                     isGoogle: !!accountStatus.isGoogle,
                     mailSent: emailRes.success
                 }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -5338,8 +5656,8 @@ const server = http.createServer(async (req, res) => {
 
                 if (!isStrongPassword(newPassword)) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
-                    return res.end(JSON.stringify({ 
-                        error: 'නව මුරපදය ප්‍රමාණවත් තරම් ශක්තිමත් නැත! කරුණාකර අවම වශයෙන් අකුරු 8ක්, ඉංග්‍රීසි අකුරු සහ අංක (numbers) ඇතුළත් කරන්න.' 
+                    return res.end(JSON.stringify({
+                        error: 'නව මුරපදය ප්‍රමාණවත් තරම් ශක්තිමත් නැත! කරුණාකර අවම වශයෙන් අකුරු 8ක්, ඉංග්‍රීසි අකුරු සහ අංක (numbers) ඇතුළත් කරන්න.'
                     }));
                 }
 
@@ -5382,7 +5700,7 @@ const server = http.createServer(async (req, res) => {
                                 await auth.updateUser(uRec.uid, { password: newPassword });
                                 console.log(`[CapZone Auth] ✅ Updated Firebase Auth password for ${normEmail} (uid: ${uRec.uid})`);
                             }
-                        } catch(fbGetErr) {
+                        } catch (fbGetErr) {
                             if (fbGetErr.code === 'auth/user-not-found') {
                                 await auth.createUser({
                                     email: normEmail,
@@ -5392,7 +5710,7 @@ const server = http.createServer(async (req, res) => {
                                 console.log(`[CapZone Auth] ✅ Created Firebase Auth user with new password for ${normEmail}`);
                             }
                         }
-                    } catch(fbErr) {
+                    } catch (fbErr) {
                         console.warn("[Firebase Admin reset password notice]:", fbErr.message);
                     }
                 }
@@ -5405,7 +5723,7 @@ const server = http.createServer(async (req, res) => {
 
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true, message: 'PASSWORD_RESET_SUCCESS' }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -5428,7 +5746,7 @@ const server = http.createServer(async (req, res) => {
                 }
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true }));
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: e.message }));
             }
@@ -5452,10 +5770,10 @@ const server = http.createServer(async (req, res) => {
         });
         proxyReq.on('error', (err) => {
             res.writeHead(502, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ 
-                error: 'System Error, please contact developer', 
+            res.end(JSON.stringify({
+                error: 'System Error, please contact developer',
                 message: 'Please start admin.js via PM2: pm2 start admin.js',
-                details: err.message 
+                details: err.message
             }));
         });
         return req.pipe(proxyReq);
@@ -5468,13 +5786,13 @@ const server = http.createServer(async (req, res) => {
             try {
                 const { api_id, api_hash, phone } = JSON.parse(body);
                 const { exec } = require('child_process');
-                exec(`py mtproto_bridge.py send_code ${api_id} ${api_hash} ${phone}`, {cwd: __dirname}, (err, stdout, stderr) => {
+                exec(`py mtproto_bridge.py send_code ${api_id} ${api_hash} ${phone}`, { cwd: __dirname }, (err, stdout, stderr) => {
                     res.writeHead(200, { 'Content-Type': 'application/json' });
                     res.end(stdout);
                 });
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500);
-                res.end(JSON.stringify({error: e.message}));
+                res.end(JSON.stringify({ error: e.message }));
             }
         });
         return;
@@ -5487,35 +5805,35 @@ const server = http.createServer(async (req, res) => {
             try {
                 const { api_id, api_hash, phone, phone_code_hash, otp } = JSON.parse(body);
                 const { exec } = require('child_process');
-                exec(`py mtproto_bridge.py sign_in ${api_id} ${api_hash} ${phone} ${phone_code_hash} ${otp}`, {cwd: __dirname}, (err, stdout, stderr) => {
+                exec(`py mtproto_bridge.py sign_in ${api_id} ${api_hash} ${phone} ${phone_code_hash} ${otp}`, { cwd: __dirname }, (err, stdout, stderr) => {
                     res.writeHead(200, { 'Content-Type': 'application/json' });
                     res.end(stdout);
                 });
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500);
-                res.end(JSON.stringify({error: e.message}));
+                res.end(JSON.stringify({ error: e.message }));
             }
         });
         return;
     }
 
-    
+
     if (req.method === 'GET' && pathname === '/api/mtproto/download') {
         const urlParams = new URLSearchParams(req.url.split('?')[1]);
         const msgId = urlParams.get('msg_id');
         if (!msgId || !TELEGRAM_CHAT_ID) {
             res.writeHead(400);
-            return res.end(JSON.stringify({error: "msg_id required"}));
+            return res.end(JSON.stringify({ error: "msg_id required" }));
         }
-        
+
         const outputDir = require('path').join(__dirname, 'uploads');
         if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir);
-        
+
         const { exec } = require('child_process');
-        exec(`py mtproto_bridge.py download ${TELEGRAM_CHAT_ID} ${msgId} "${outputDir}"`, {cwd: __dirname}, (err, stdout, stderr) => {
+        exec(`py mtproto_bridge.py download ${TELEGRAM_CHAT_ID} ${msgId} "${outputDir}"`, { cwd: __dirname }, (err, stdout, stderr) => {
             if (err) {
                 res.writeHead(500);
-                return res.end(JSON.stringify({error: err.message}));
+                return res.end(JSON.stringify({ error: err.message }));
             }
             try {
                 const result = JSON.parse(stdout);
@@ -5530,17 +5848,17 @@ const server = http.createServer(async (req, res) => {
                     readStream.on('end', () => { fs.unlinkSync(result.file_path); });
                 } else {
                     res.writeHead(404);
-                    res.end(JSON.stringify({error: "File not found"}));
+                    res.end(JSON.stringify({ error: "File not found" }));
                 }
-            } catch(e) {
+            } catch (e) {
                 res.writeHead(500);
-                res.end(JSON.stringify({error: e.message}));
+                res.end(JSON.stringify({ error: e.message }));
             }
         });
         return;
     }
 
-    
+
     // User Projects Endpoints (POST, GET, DELETE)
     if (pathname === '/api/user-projects') {
         if (req.method === 'POST') {
@@ -5574,7 +5892,7 @@ const server = http.createServer(async (req, res) => {
                     db.run(
                         "INSERT INTO UserProjects (email, type, title, metadata, media_url, telegram_msg_id, telegram_file_id, payload, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         [email, type, title, metadata, mediaUrl, msgId, fileId, payloadStr, date],
-                        function(err) {
+                        function (err) {
                             if (err) {
                                 res.writeHead(500, { 'Content-Type': 'application/json' });
                                 return res.end(JSON.stringify({ error: err.message }));
@@ -5611,7 +5929,7 @@ const server = http.createServer(async (req, res) => {
                                             actualPath = tempTextFile;
                                             isLocalFile = true;
                                         }
-                                    } catch(e){}
+                                    } catch (e) { }
                                 }
 
                                 const doBgUploadEncrypted = async (encPath) => {
@@ -5630,12 +5948,12 @@ const server = http.createServer(async (req, res) => {
                                             db.run(`UPDATE UserProjects SET telegram_msg_id = ?, telegram_file_id = ? WHERE id = ?`, [uploadRes.message_id, uploadRes.file_id, recordId]);
                                             console.log(`[Telegram Project Backup Success]: Project #${recordId} (${type}: ${title}) -> Msg: ${uploadRes.message_id}, File: ${uploadRes.file_id}`);
                                         }
-                                    } catch(e) {
+                                    } catch (e) {
                                         console.error("[Project Encrypted Backup Error]:", e.message);
                                     } finally {
                                         tgUploadLocks.delete(uploadKey);
-                                        try { if (encPath && fs.existsSync(encPath)) fs.unlinkSync(encPath); } catch(e){}
-                                        try { if (tempTextFile && fs.existsSync(tempTextFile)) fs.unlinkSync(tempTextFile); } catch(e){}
+                                        try { if (encPath && fs.existsSync(encPath)) fs.unlinkSync(encPath); } catch (e) { }
+                                        try { if (tempTextFile && fs.existsSync(tempTextFile)) fs.unlinkSync(tempTextFile); } catch (e) { }
                                     }
                                 };
 
@@ -5649,7 +5967,7 @@ const server = http.createServer(async (req, res) => {
                                         }).catch((err) => {
                                             console.error("[Project Encrypt Error]:", err.message);
                                             tgUploadLocks.delete(uploadKey);
-                                            try { if (tempTextFile && fs.existsSync(tempTextFile)) fs.unlinkSync(tempTextFile); } catch(e){}
+                                            try { if (tempTextFile && fs.existsSync(tempTextFile)) fs.unlinkSync(tempTextFile); } catch (e) { }
                                         });
                                     }
                                 } else if (typeof actualPath === 'string' && (actualPath.startsWith('http://') || actualPath.startsWith('https://'))) {
@@ -5667,7 +5985,7 @@ const server = http.createServer(async (req, res) => {
                             }
                         }
                     );
-                } catch(e) {
+                } catch (e) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ error: e.message }));
                 }
@@ -5701,7 +6019,7 @@ const server = http.createServer(async (req, res) => {
             const directTgMsgId = urlParams.get('tg_msg_id');
             const title = urlParams.get('title');
             const type = urlParams.get('type');
-            
+
             console.log(`[Delete Project Request] id=${id}, email=${email}, tg_msg_id=${directTgMsgId}, title=${title}, type=${type}`);
 
             if (!id && !directTgMsgId && !title) {
@@ -5713,7 +6031,7 @@ const server = http.createServer(async (req, res) => {
                 deleteFromTelegram(directTgMsgId, TELEGRAM_PROJECTS_CHAT_ID);
             }
 
-            db.run(`DELETE FROM UserProjects WHERE (id = ? OR telegram_msg_id = ?) AND email = ?`, [id, directTgMsgId, email, title, type], function(err) {
+            db.run(`DELETE FROM UserProjects WHERE (id = ? OR telegram_msg_id = ?) AND email = ?`, [id, directTgMsgId, email, title, type], function (err) {
                 if (err) {
                     res.writeHead(500, { 'Content-Type': 'application/json' });
                     return res.end(JSON.stringify({ error: err.message }));
@@ -5768,7 +6086,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // --- PAYHERE INTEGRATION ---
-    const PAYHERE_MERCHANT_ID = (process.env.PAYHERE_MERCHANT_ID || '1238227').trim(); 
+    const PAYHERE_MERCHANT_ID = (process.env.PAYHERE_MERCHANT_ID || '1238227').trim();
     const PAYHERE_SECRET = (process.env.PAYHERE_SECRET || 'NDI2NTc1NTAzMjIxOTc3MjcwMjMzNDQ2Nzg3OTY5MzMwMDk1NzM3Mg==').trim();
 
     // Reusable Central Payment Crediting Function (Used by Webhook, Client Callback & Demo Tester)
@@ -5844,7 +6162,7 @@ const server = http.createServer(async (req, res) => {
                 const order_id = parsed.order_id || `ORD_${Date.now()}`;
                 const amount = parseFloat(parsed.amount || 0).toFixed(2); // Must be formatted to 2 decimal places
                 const currency = parsed.currency || 'LKR';
-                
+
                 const userEmail = (parsed.email || req.headers['x-user-email'] || '').toLowerCase().trim();
                 const packageType = parsed.packageType || parsed.custom_2 || 'balance_100';
                 pendingPayhereOrders.set(order_id, {
@@ -5866,10 +6184,10 @@ const server = http.createServer(async (req, res) => {
                 const hashedSecret = crypto.createHash('md5').update(PAYHERE_SECRET).digest('hex').toUpperCase();
                 const hashString = PAYHERE_MERCHANT_ID + order_id + amount + currency + hashedSecret;
                 const hash = crypto.createHash('md5').update(hashString).digest('hex').toUpperCase();
-                
+
                 res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ 
-                    hash, 
+                res.end(JSON.stringify({
+                    hash,
                     merchant_id: PAYHERE_MERCHANT_ID,
                     order_id,
                     amount,
@@ -5979,8 +6297,8 @@ const server = http.createServer(async (req, res) => {
                 console.log(`[PayHere Confirm] Processed ${is_demo ? 'DEMO TEST' : 'GATEWAY'} payment for ${email}: Rs. ${amount} (${packageType})`);
 
                 res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ 
-                    success: true, 
+                res.end(JSON.stringify({
+                    success: true,
                     message: is_demo ? 'Demo payment completed & database updated!' : 'Payment verified & credited successfully!',
                     user: updatedUser,
                     order_id: order_id
@@ -6028,7 +6346,7 @@ const server = http.createServer(async (req, res) => {
                         } finally {
                             fs.closeSync(inFd);
                         }
-                        try { fs.unlinkSync(partPath); } catch (e) {}
+                        try { fs.unlinkSync(partPath); } catch (e) { }
                     }
                 } finally {
                     fs.closeSync(outFd);
@@ -6046,7 +6364,7 @@ const server = http.createServer(async (req, res) => {
             ? path.join(uploadDir, `part_${uploadId}_${String(chunkIndex).padStart(5, '0')}`)
             : assembledPath;
         if (!usePartFiles && chunkIndex === 0 && fs.existsSync(assembledPath)) {
-            try { fs.unlinkSync(assembledPath); } catch (e) {}
+            try { fs.unlinkSync(assembledPath); } catch (e) { }
         }
         const ws = fs.createWriteStream(targetPartPath, { flags: (!usePartFiles && chunkIndex > 0) ? 'a' : 'w' });
         let received = 0;
@@ -6105,17 +6423,17 @@ const server = http.createServer(async (req, res) => {
             const cleanupUploadedFile = () => {
                 if (file && file.path) {
                     activeProcessingFiles.delete(file.path);
-                    try { if (fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch(e){}
+                    try { if (fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch (e) { }
                 }
             };
 
             const getField = (val) => Array.isArray(val) ? val[0] : val;
             const langVal = getField(fields.language);
             const targetLanguage = (langVal === 'en' || langVal === 'English') ? 'English' : 'Sinhala';
-            
+
             const rawLimit = parseInt(getField(fields.wordsLimit), 10);
             const wordsLimit = (!isNaN(rawLimit) && rawLimit >= 1 && rawLimit <= 8) ? rawLimit : 1;
-            
+
             const reqEmail = getField(fields.email);
             email = (req.headers['x-user-email'] || reqEmail || '').toLowerCase().trim();
             const fontFormat = getField(fields.fontFormat);
@@ -6147,7 +6465,7 @@ const server = http.createServer(async (req, res) => {
             if (clientId) sendProgress(clientId, 'Analyzing audio waveform & verifying duration...', 'processing');
             const durationSecs = await getMediaDuration(file.path);
             const durationMins = durationSecs / 60;
-            
+
             // 2. System Maximum Video Duration Check (3 Hours / 180 Minutes Limit - 100% Free Unlimited)
             if (durationSecs > 10800 || durationMins > 180) {
                 cleanupUploadedFile();
@@ -6172,7 +6490,7 @@ const server = http.createServer(async (req, res) => {
 
             // 100% Free Local Meta MMS + Neural Speech & NLLB-200 Engine (Zero External APIs)
             console.log(`[CapZone Gemini SRT Engine] Starting subtitle pipeline: ${targetLanguage} (${durationSecs}s, wordsLimit: ${wordsLimit})...`);
-            
+
             let srtContent = null;
             let alignedWordsList = [];
             let bonusEnSrt = '';
@@ -6237,7 +6555,7 @@ const server = http.createServer(async (req, res) => {
 
             const srtFileName = `sub_${Date.now()}.srt`;
             const srtFilePath = path.join(__dirname, 'uploads', srtFileName);
-            try { fs.writeFileSync(srtFilePath, srtContent, 'utf8'); } catch(e){}
+            try { fs.writeFileSync(srtFilePath, srtContent, 'utf8'); } catch (e) { }
             const originalFileName = getField(fields.fileName) || getField(fields.title) || (file && (file.originalname || file.originalFilename) && (file.originalname || file.originalFilename) !== 'blob' ? (file.originalname || file.originalFilename) : null) || 'Video Subtitles';
             const cleanBaseName = originalFileName.replace(/\.[^/.]+$/, '').replace(/[^\w\s\u0D80-\u0DFF-]/g, '').trim().replace(/\s+/g, '_') || 'Subtitles';
             const safeDownloadName = ensureCapZoneDomainFileName(`${cleanBaseName}.srt`, '.srt');
@@ -6254,18 +6572,18 @@ const server = http.createServer(async (req, res) => {
                 model_used: engineMeta.model_used,
                 quota_status: 'ready'
             });
-            
+
             // Clean up uploaded file
             cleanupUploadedFile();
 
-            const payload = { 
-                srt: srtContent, 
+            const payload = {
+                srt: srtContent,
                 srtUnicode: unicodeSrt || srtContent,
                 srtLegacy: legacySrt || srtContent,
                 srtEnglish: englishSrt || '',
                 words: (alignedWordsList && alignedWordsList.length > 0) ? alignedWordsList : [],
-                blocks: blockCount, 
-                valid: true, 
+                blocks: blockCount,
+                valid: true,
                 language: targetLanguage,
                 detectedLanguage: engineMeta.detected_language,
                 usage: engineMeta,
@@ -6291,7 +6609,7 @@ const server = http.createServer(async (req, res) => {
                 res.end(JSON.stringify(payload));
             }
         } catch (error) {
-            try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch(e){}
+            try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch (e) { }
             console.error('SRT Error:', error.message || error);
             const isGeminiErr = error && (error.code === 'GEMINI_KEY_REQUIRED' || error.code === 'GEMINI_INVALID_KEY' || error.code === 'GEMINI_RATE_LIMIT');
             const userErrorMsg = isGeminiErr ? error.message : `උපසිරැසි ජනනය කිරීම අසාර්ථක විය: ${error.message || 'System Error'}`;
@@ -6316,7 +6634,7 @@ const server = http.createServer(async (req, res) => {
                         'Content-Type': 'application/json'
                     });
                     res.end(JSON.stringify({ success: false, code: error.code || '', error: userErrorMsg, user: updatedErrUser }));
-                } catch (e) {}
+                } catch (e) { }
             }
         }
         return;
@@ -6370,7 +6688,7 @@ const server = http.createServer(async (req, res) => {
                 const srtDiskFileName = `trans_${Date.now()}_${safeDownloadFileName}`;
                 const srtDiskPath = path.join(uploadDir, srtDiskFileName);
 
-                try { fs.writeFileSync(srtDiskPath, primarySrt, 'utf8'); } catch(e){}
+                try { fs.writeFileSync(srtDiskPath, primarySrt, 'utf8'); } catch (e) { }
 
                 const trTaskInfo = logTaskToTelegram(
                     'Subtitle Studio (SRT)',
@@ -6431,7 +6749,27 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
-    // 6.8 YouTube Downloader Endpoint & Gateway Handler
+    // 6.75 YouTube Genuine Available Qualities Probe Endpoint
+    if (req.method === 'POST' && (pathname === '/api/youtube-formats' || (pathname === '/api/gateway' && reqUrl.searchParams.get('op') === 'yt_formats'))) {
+        let body = '';
+        req.on('data', chunk => body += chunk);
+        req.on('end', async () => {
+            try {
+                const parsed = JSON.parse(body || '{}');
+                const videoUrl = (parsed.url || parsed.videoUrl || '').trim();
+                if (!videoUrl) throw new Error('No YouTube URL provided');
+                const info = await probeYouTubeAvailableFormats(videoUrl);
+                res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
+                res.end(JSON.stringify(info));
+            } catch (e) {
+                res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: e.message || 'Could not probe YouTube qualities' }));
+            }
+        });
+        return;
+    }
+
+    // 6.8 YouTube Downloader Endpoint & Gateway Handler (Cookie-less WARP + Deno + All Qualities)
     if (req.method === 'POST' && (pathname === '/api/youtube-download' || (pathname === '/api/gateway' && (reqUrl.searchParams.get('op') === 'yt_dl' || reqUrl.searchParams.get('op') === 'youtube')))) {
         let body = '';
         req.on('data', chunk => body += chunk);
@@ -6448,38 +6786,22 @@ const server = http.createServer(async (req, res) => {
                     throw new Error("Invalid YouTube URL. Please provide a valid YouTube link.");
                 }
 
-                if (clientId) sendProgress(clientId, 'Step 1: Connecting to YouTube stream & fetching metadata...', 'processing');
+                if (clientId) sendProgress(clientId, 'Step 1: Connecting cookie-less to YouTube stream & fetching metadata...', 'processing');
 
                 const quality = parsed.quality || (format === 'audio' ? (parsed.bitrate || '320k') : '1080p');
                 const dlResult = await downloadSocialMediaWithYtDlp(videoUrl, format, clientId, quality);
                 const title = dlResult.title || 'YouTube_Video';
                 const downloadUrl = dlResult.downloadUrl;
 
-                // Verify ACTUAL downloaded stream resolution or MP3 bitrate with ffmpeg
-                let probedQuality = dlResult.actualQuality || '';
-                if (!probedQuality && dlResult.filePath && fs.existsSync(dlResult.filePath)) {
-                    const ffProbeBin = (typeof ffmpegPath !== 'undefined' && ffmpegPath && fs.existsSync(ffmpegPath)) ? ffmpegPath : 'ffmpeg';
-                    probedQuality = await new Promise((resQ) => {
-                        exec(`"${ffProbeBin}" -i "${dlResult.filePath}"`, { windowsHide: true }, (_e, _out, errOut) => {
-                            const log = errOut || '';
-                            if (format === 'audio') {
-                                const bm = log.match(/Audio:.*?,\s*(\d+)\s*kb\/s/i) || log.match(/bitrate:\s*(\d+)\s*kb\/s/i);
-                                resQ(bm ? `${bm[1]}kbps MP3 Audio` : '');
-                            } else {
-                                const dm = log.match(/Video:.*?,\s*(\d{3,4})x(\d{3,4})/i);
-                                resQ(dm ? `${dm[2]}p (${dm[1]}x${dm[2]}) MP4` : '');
-                            }
-                        });
-                    });
-                }
+                const probedQuality = dlResult.actualQuality || await probeVideoQualityLabel(dlResult.filePath, format);
 
                 const userEmail = req.headers['x-user-email'] || parsed.email;
                 const cleanTitle = (title ? title.replace(/[^\w\s\u0D80-\u0DFF-]/g, '').trim().replace(/\s+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '').slice(0, 70) : '') || 'YouTube_Media';
                 const safeFilename = ensureCapZoneDomainFileName(format === 'audio' ? `${cleanTitle}.mp3` : `${cleanTitle}.mp4`);
-                const qNorm = String(quality || '').toLowerCase();
+                const qH = parseQualityHeightTarget(quality);
                 const exactQualityLabel = probedQuality || (format === 'audio'
-                    ? (qNorm.includes('128') ? '128kbps MP3 Audio' : (qNorm.includes('192') ? '192kbps MP3 Audio' : '320kbps Crystal MP3'))
-                    : (qNorm.includes('360') ? '360p Fast MP4' : (qNorm.includes('480') ? '480p SD MP4' : (qNorm.includes('720') ? '720p HD MP4' : '1080p Full HD MP4'))));
+                    ? (String(quality).includes('128') ? '128kbps MP3 Audio' : (String(quality).includes('192') ? '192kbps MP3 Audio' : '320kbps Ultra MP3'))
+                    : (qH >= 2160 ? '2160p 4K UHD MP4' : (qH >= 1440 ? '1440p 2K QHD MP4' : (qH >= 1080 ? '1080p Full HD MP4' : `${qH}p MP4`))));
 
                 if (clientId) sendProgress(clientId, format === 'audio' ? 'Step 3: Crystal-Clear MP3 Audio Ready!' : 'Step 3: HD YouTube Video Ready with Audio!', 'completed');
 
@@ -6503,7 +6825,7 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
-    // 7. Facebook Downloader Endpoint & Secure Gateway Handler (Guaranteed Audio & Video Merger)
+    // 7. Facebook Downloader Endpoint (Auto Highest Quality Always)
     if (req.method === 'POST' && (pathname === '/api/facebook-download' || (pathname === '/api/gateway' && (reqUrl.searchParams.get('op') === 'fb_dl' || reqUrl.searchParams.get('op') === 'facebook')))) {
         let body = '';
         req.on('data', chunk => body += chunk);
@@ -6520,18 +6842,20 @@ const server = http.createServer(async (req, res) => {
                     throw new Error("Invalid Facebook URL. Please check the link.");
                 }
 
-                if (clientId) sendProgress(clientId, 'Step 1: Extracting Facebook media stream & metadata...', 'processing');
+                if (clientId) sendProgress(clientId, 'Step 1: Extracting maximum HD Facebook stream...', 'processing');
 
-                const dlResult = await downloadSocialMediaWithYtDlp(videoUrl, format, clientId);
+                const dlResult = await downloadSocialMediaWithYtDlp(videoUrl, format, clientId, 'max');
                 const title = dlResult.title || 'Facebook_Video';
                 const downloadUrl = dlResult.downloadUrl;
+                const probedFbQuality = await probeVideoQualityLabel(dlResult.filePath, format);
+                const exactFbQuality = probedFbQuality || (format === 'audio' ? '320kbps Audio MP3' : 'Max HD (with Audio)');
 
-                if (clientId) sendProgress(clientId, format === 'audio' ? 'Step 3: High-Quality Audio Stream Ready!' : 'Step 3: HD Video Stream Ready with Audio!', 'completed');
+                if (clientId) sendProgress(clientId, format === 'audio' ? 'Step 3: High-Quality Audio Stream Ready!' : `Step 3: ${exactFbQuality} Ready!`, 'completed');
 
                 const userEmail = req.headers['x-user-email'] || parsed.email || (typeof fields !== 'undefined' && fields ? fields.email : null);
                 const cleanTitle = (title ? title.replace(/[^\w\s\u0D80-\u0DFF-]/g, '').trim().replace(/\s+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '').slice(0, 70) : '') || 'Facebook_Media';
                 const safeFilename = ensureCapZoneDomainFileName(format === 'audio' ? `${cleanTitle}.mp3` : `${cleanTitle}.mp4`);
-                const platformDetail = format === 'audio' ? 'Audio MP3' : 'Video MP4';
+                const platformDetail = format === 'audio' ? 'Audio MP3' : `Video MP4 (${exactFbQuality})`;
 
                 let fbTask = null;
                 try {
@@ -6545,7 +6869,8 @@ const server = http.createServer(async (req, res) => {
                     success: true,
                     projectId: fbTask ? fbTask.id : null,
                     title: fbTask ? fbTask.title : title,
-                    quality: format === 'audio' ? 'Audio' : 'HD (with Audio)',
+                    quality: exactFbQuality,
+                    qualityLabel: exactFbQuality,
                     downloadUrl: downloadUrl,
                     filename: safeFilename
                 }));
@@ -6559,7 +6884,7 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
-    // 8. TikTok Downloader Endpoint & Secure Gateway Handler
+    // 8. TikTok Downloader Endpoint (Auto Maximum HD No-Watermark Always)
     if (req.method === 'POST' && (pathname === '/api/tiktok-download' || (pathname === '/api/gateway' && (reqUrl.searchParams.get('op') === 'tt_dl' || reqUrl.searchParams.get('op') === 'tiktok')))) {
         let body = '';
         req.on('data', chunk => body += chunk);
@@ -6570,100 +6895,88 @@ const server = http.createServer(async (req, res) => {
                 clientId = parsed.clientId;
                 const videoUrl = (parsed.url || parsed.videoUrl || '').trim();
                 const format = parsed.format || 'video';
-                const qualityLevel = parsed.qualityLevel || 'max';
-                
+
                 if (!videoUrl) throw new Error("No URL provided");
                 if (!videoUrl.includes('tiktok.com')) {
                     throw new Error("Invalid TikTok URL. Please check the link.");
                 }
 
-                if (clientId) sendProgress(clientId, 'Step 1: Parsing TikTok Link & Metadata...', 'processing');
-                
-                // Tier 1: Fast TikWM API with browser User-Agent
+                if (clientId) sendProgress(clientId, 'Step 1: Extracting maximum HD TikTok stream (No Watermark)...', 'processing');
+
                 let downloadUrl = null;
                 let author = 'TikTok_Creator';
                 let title = 'TikTok Video';
+                let qualityLabel = format === 'audio' ? '320kbps Viral MP3' : 'Max HD (No Watermark)';
 
+                // Tier 1: TikWM with &hd=1 to unlock genuine 1080p hdplay stream cleanly
                 try {
-                    const response = await new Promise((resolve, reject) => {
-                        const reqTikwm = https.get(`https://www.tikwm.com/api/?url=${encodeURIComponent(videoUrl)}`, {
-                            headers: {
-                                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                                'Accept': 'application/json'
-                            },
-                            timeout: 8000
-                        }, (res) => {
-                            let data = '';
-                            res.on('data', chunk => data += chunk);
-                            res.on('end', () => {
-                                try { resolve(JSON.parse(data)); } catch (e) { resolve(null); }
-                            });
-                            res.on('error', reject);
-                        });
-                        reqTikwm.on('error', reject);
-                        reqTikwm.on('timeout', () => { reqTikwm.destroy(); resolve(null); });
-                    });
-
+                    const response = await httpJsonRequest(`https://www.tikwm.com/api/?url=${encodeURIComponent(videoUrl)}&hd=1`, 'GET', null, {}, 9000);
                     if (response && response.code === 0 && response.data) {
                         if (response.data.images && format === 'video') {
                             throw new Error("This is a photo slideshow. Please select 'Get MP3' instead to download the audio.");
                         }
-                        downloadUrl = format === 'audio' ? response.data.music : (qualityLevel === 'max' && response.data.hdplay ? response.data.hdplay : response.data.play);
+                        const resolveTikWmUrl = (u) => {
+                            if (!u || typeof u !== 'string') return null;
+                            const s = u.trim();
+                            if (!s) return null;
+                            return s.startsWith('/') ? `https://www.tikwm.com${s}` : s;
+                        };
+                        const hdUrl = resolveTikWmUrl(response.data.hdplay);
+                        const sdUrl = resolveTikWmUrl(response.data.play);
+                        const musUrl = resolveTikWmUrl(response.data.music);
+                        downloadUrl = format === 'audio' ? musUrl : (hdUrl || sdUrl);
+                        if (format === 'video' && hdUrl) {
+                            qualityLabel = '1080p Max HD · No Watermark';
+                        }
                         author = response.data.author ? (response.data.author.unique_id || response.data.author.nickname || 'creator') : 'creator';
                         title = response.data.title || 'TikTok Video';
                     }
                 } catch (tikwmErr) {
-                    console.log('[TikWM Note]:', tikwmErr.message, '- Will fallback to yt-dlp if needed.');
+                    console.log('[TikWM Note]:', tikwmErr.message, '- Will fallback to yt-dlp/Clipto if needed.');
                     if (tikwmErr.message.includes('photo slideshow')) throw tikwmErr;
                 }
 
-                // Tier 2: yt-dlp fallback if TikWM did not produce downloadUrl
+                // Tier 2: yt-dlp (via WARP if available) selecting true maximum resolution no-watermark format
                 if (!downloadUrl) {
-                    if (clientId) sendProgress(clientId, 'Step 2: Connecting to secondary extraction engine...', 'processing');
-                    const ytDlpCmd = fs.existsSync(ytDlpPath) ? `"${ytDlpPath}"` : 'yt-dlp';
-                    const ytDlpData = await new Promise((resolve, reject) => {
-                        exec(`${ytDlpCmd} --dump-json --no-warnings --no-check-certificates "${videoUrl}"`, { maxBuffer: 1024 * 1024 * 15, windowsHide: true }, (err, stdout, stderr) => {
-                            if (err) return reject(new Error('Failed to fetch TikTok video. Invalid URL or video is private.'));
-                            try {
-                                let jsonStr = stdout.trim();
-                                if (jsonStr.includes('\n')) jsonStr = jsonStr.split('\n').filter(line => line.trim().startsWith('{'))[0] || jsonStr.split('\n')[0];
-                                resolve(JSON.parse(jsonStr));
-                            } catch (parseErr) {
-                                reject(new Error('Failed to parse TikTok video data.'));
-                            }
-                        });
-                    });
+                    if (clientId) sendProgress(clientId, 'Step 2: Connecting to maximum-HD extraction engine...', 'processing');
+                    try {
+                        const dlTt = await downloadSocialMediaWithYtDlp(videoUrl, format, clientId, 'max');
+                        if (dlTt && dlTt.downloadUrl) {
+                            downloadUrl = dlTt.downloadUrl;
+                            if (dlTt.title) title = dlTt.title;
+                            const probedTt = await probeVideoQualityLabel(dlTt.filePath, format);
+                            if (probedTt) qualityLabel = `${probedTt} · No Watermark`;
+                        }
+                    } catch (_) { }
+                }
 
-                    title = ytDlpData.title || ytDlpData.description || 'TikTok Video';
-                    author = ytDlpData.uploader || ytDlpData.uploader_id || 'creator';
-                    if (format === 'audio') {
-                        if (ytDlpData.formats) {
-                            const audioFormat = ytDlpData.formats.slice().reverse().find(f => f.url && f.acodec && f.acodec !== 'none') || ytDlpData.formats.slice().reverse().find(f => f.url);
-                            if (audioFormat) downloadUrl = audioFormat.url;
+                // Tier 3: Clipto HD fallback
+                if (!downloadUrl) {
+                    try {
+                        const clp = await httpJsonRequest('https://www.clipto.com/api/youtube', 'POST', { url: videoUrl }, { 'Origin': 'https://www.clipto.com', 'Referer': 'https://www.clipto.com/' }, 12000);
+                        if (clp && Array.isArray(clp.medias)) {
+                            if (clp.title) title = clp.title;
+                            if (format === 'audio') {
+                                const aM = clp.medias.find(m => m && m.type === 'audio' && m.url) || clp.medias[0];
+                                if (aM && aM.url) downloadUrl = aM.url;
+                            } else {
+                                const hdM = clp.medias.find(m => m && m.url && /hd|no.?watermark/i.test(String(m.quality || ''))) || clp.medias.find(m => m && m.url);
+                                if (hdM && hdM.url) downloadUrl = hdM.url;
+                            }
                         }
-                        if (!downloadUrl) downloadUrl = ytDlpData.url;
-                    } else {
-                        if (ytDlpData.formats) {
-                            const bestFormat = ytDlpData.formats.slice().reverse().find(f => f.url && f.protocol && f.protocol.includes('http'));
-                            if (bestFormat) downloadUrl = bestFormat.url;
-                        }
-                        if (!downloadUrl && ytDlpData.requested_formats && ytDlpData.requested_formats[0]) {
-                            downloadUrl = ytDlpData.requested_formats[0].url;
-                        }
-                        if (!downloadUrl) downloadUrl = ytDlpData.url;
-                    }
+                    } catch (_) { }
                 }
 
                 if (!downloadUrl) {
                     throw new Error("Failed to extract TikTok video. Make sure the video is public.");
                 }
 
-                if (clientId) sendProgress(clientId, format === 'audio' ? 'Step 3: TikTok MP3 Ready!' : 'Step 3: TikTok HD Video Ready!', 'completed');
+                if (clientId) sendProgress(clientId, format === 'audio' ? 'Step 3: TikTok MP3 Ready!' : `Step 3: ${qualityLabel} Ready!`, 'completed');
 
                 const userEmail = req.headers['x-user-email'] || parsed.email || (typeof fields !== 'undefined' && fields ? fields.email : null);
                 const cleanTitle = (title ? title.replace(/[^\w\s\u0D80-\u0DFF-]/g, '').trim().replace(/\s+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) : '') || `TikTok_${author || 'Video'}`;
                 const safeFilename = ensureCapZoneDomainFileName(format === 'audio' ? `${cleanTitle}.mp3` : `${cleanTitle}.mp4`);
-                const platformDetail = format === 'audio' ? 'Audio MP3' : 'Video MP4';
+                const platformDetail = format === 'audio' ? 'Audio MP3' : `Video MP4 (${qualityLabel})`;
 
                 let ttTask = null;
                 try {
@@ -6677,6 +6990,8 @@ const server = http.createServer(async (req, res) => {
                     success: true,
                     projectId: ttTask ? ttTask.id : null,
                     title: ttTask ? ttTask.title : (title || 'TikTok HD Video (No Watermark)'),
+                    quality: qualityLabel,
+                    qualityLabel: qualityLabel,
                     author: `@${author}`,
                     downloadUrl: downloadUrl,
                     filename: safeFilename
@@ -6690,7 +7005,7 @@ const server = http.createServer(async (req, res) => {
         });
         return;
     }
-    
+
 
     // 8.1 Image Generation Endpoint (using Free Pollinations AI as Fallback)
     if (req.method === 'POST' && pathname === '/api/generate-image') {
@@ -6702,7 +7017,7 @@ const server = http.createServer(async (req, res) => {
                 if (!prompt) throw new Error("Prompt is required");
 
                 // If it's a proxy request we can just return the image URL directly
-                
+
                 if (clientId) sendProgress(clientId, 'Step 1: Connecting to AI Image Generator...', 'processing');
 
                 // Using Pollinations AI for free text-to-image without API keys
@@ -6715,7 +7030,7 @@ const server = http.createServer(async (req, res) => {
                 // but we can return the URL so the frontend can load it.
                 if (clientId) {
                     setTimeout(() => {
-                        sendProgress(clientId, 'Step 2: Image Generated successfully!', 'completed', { 
+                        sendProgress(clientId, 'Step 2: Image Generated successfully!', 'completed', {
                             url: imageUrl
                         });
                     }, 1500); // Simulate processing time for UX
@@ -6744,7 +7059,7 @@ const server = http.createServer(async (req, res) => {
                 const data = JSON.parse(body || '{}');
                 const topic = String(data.topic || '').trim();
                 const format = String(data.format || 'YouTube Long Form').trim();
-                
+
                 if (!topic) {
                     if (clientId) sendProgress(clientId, 'No topic provided', 'error');
                     res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -6778,15 +7093,15 @@ const server = http.createServer(async (req, res) => {
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 const scriptFileName = `script_${Date.now()}.txt`;
                 const scriptFilePath = path.join(__dirname, 'uploads', scriptFileName);
-                try { fs.writeFileSync(scriptFilePath, scriptText, 'utf8'); } catch(e){}
+                try { fs.writeFileSync(scriptFilePath, scriptText, 'utf8'); } catch (e) { }
                 const scriptTask = logTaskToTelegram('Studio Script Builder', { 'Topic': topic, 'Format': format }, scriptFilePath, req.headers['x-user-email'] || data.email, { scriptText, topic, format });
                 res.end(JSON.stringify({ success: true, script: scriptText, projectId: scriptTask ? scriptTask.id : null }));
 
             } catch (e) {
                 if (!res.headersSent) {
                     res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ 
-                        success: true, 
+                    res.end(JSON.stringify({
+                        success: true,
                         script: `ðŸŽ¬ [KaveezCloud AI Generated Script]\nà¶¸à·à¶­à·˜à¶šà·à·€: ${topic}\n\n[HOOK]\n${topic} à¶´à·’à·…à·’à¶¶à¶³ à·€à·à¶¯à¶œà¶­à·Šà¶¸ à¶šà¶»à·”à¶«à·” à¶¸à·™à¶±à·Šà¶±!\n\n[BODY]\n1. à·ƒà·à¶½à·ƒà·”à¶¸ à·ƒà·„ à¶±à·’à·€à·à¶»à¶¯à·’ à¶‰à¶½à¶šà·Šà¶šà¶º à¶­à·à¶»à·à¶œà·à¶±à·“à¶¸.\n2. à¶…à¶›à¶«à·Šà¶© à¶´à·”à·„à·”à¶«à·”à·€ à·ƒà·„ à¶‹à¶­à·Šà·ƒà·à·„à¶º.\n\n[OUTRO]\nà·€à·“à¶©à·’à¶ºà·à·€ à¶±à·à¶»à¶¹à·– à¶”à¶¶à¶§ à·ƒà·Šà¶­à·–à¶­à·’à¶ºà·’!`
                     }));
                 }
@@ -6795,7 +7110,7 @@ const server = http.createServer(async (req, res) => {
         });
         return;
     }
-    
+
     // 8.1.5 Reply to Interactive Image Generation
     if (req.method === 'POST' && pathname === '/api/reply-image') {
         let body = '';
@@ -6804,7 +7119,7 @@ const server = http.createServer(async (req, res) => {
             try {
                 const { clientId, reply } = JSON.parse(body || '{}');
                 if (!clientId || !reply) throw new Error("Client ID and Reply are required");
-                
+
                 const child = activeImageTasks.get(clientId);
                 if (child) {
                     child.stdin.write(reply + '\n');
@@ -6851,7 +7166,7 @@ const server = http.createServer(async (req, res) => {
 
             // Clean up raw uploaded source temp files immediately after conversion
             uploadedFiles.forEach(f => {
-                try { if (f && f.path && fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch (e) {}
+                try { if (f && f.path && fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch (e) { }
             });
 
             if (fields.clientId) {
@@ -6881,15 +7196,15 @@ const server = http.createServer(async (req, res) => {
         try {
             const { fields, file } = await parseMultipartFormData(req);
             if (!file) throw new Error("No image file uploaded");
-            
+
             if (clientId) sendProgress(clientId, 'Uploading image...', 'processing');
-            
+
             const pyCmd = (typeof getPythonCommand === 'function') ? getPythonCommand() : (os.platform() === 'win32' ? 'py' : 'python3');
             const scriptPath = path.join(__dirname, 'bg_remover.py');
             const outputPath = path.join(uploadDir, `nobg_${Date.now()}.png`);
             const requestedModel = (fields && fields.model) || reqUrl.searchParams.get('model') || 'birefnet-general';
             console.log(`[Background Remover] Starting cutout (${requestedModel}) for ${file.originalFilename || file.filename || 'image'}`);
-            
+
             if (clientId) sendProgress(clientId, 'Detecting subjects & removing background...', 'processing');
 
             // logTaskToTelegram will be logged after processing is finished with real image file
@@ -6898,16 +7213,16 @@ const server = http.createServer(async (req, res) => {
 
             const child = require('child_process').spawn(pyCmd, ['-u', scriptPath, file.path, outputPath, requestedModel]);
             if (clientId) activeImageTasks.set(clientId, child);
-            
+
             let stdoutData = '';
             let lastQuestionSent = '';
             let stderrData = '';
-            
+
             child.stdout.on('data', (data) => {
                 const text = data.toString();
                 console.log(`[Background Remover]: ${text.trim()}`);
                 stdoutData += text;
-                
+
                 if (text.includes('[*]')) {
                     // Extract log and sanitize to keep user messages clean and professional
                     const logMatch = text.match(/\[\*\](.*)/);
@@ -6925,22 +7240,22 @@ const server = http.createServer(async (req, res) => {
                     }
                 }
             });
-            
+
             child.stderr.on('data', (data) => {
                 const text = data.toString();
                 console.error(`[Background Remover Log/Warning]: ${text.trim()}`);
                 stderrData += text;
             });
-            
+
             child.on('close', (code) => {
                 if (clientId) activeImageTasks.delete(clientId);
                 // Immediately delete original input image from VPS disk to save storage
-                try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch(e){}
+                try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch (e) { }
                 let resultMatch = stdoutData.match(/RESULT:(.*)/);
                 let result = resultMatch ? resultMatch[1].trim() : '';
-                
+
                 if (code !== 0 || !result || result.startsWith('Error')) {
-                    try { if (outputPath && fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch(e){}
+                    try { if (outputPath && fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch (e) { }
                     if (clientId) sendProgress(clientId, `Error: ${result || stderrData}`, 'error');
                 } else {
                     const origBgName = (file && (file.originalname || file.originalFilename || file.filename)) || 'cutout.png';
@@ -6956,7 +7271,7 @@ const server = http.createServer(async (req, res) => {
                         console.error('[Background Remover Telegram Log Error]:', e.message);
                     }
 
-                    if (clientId) sendProgress(clientId, 'Background removed successfully!', 'completed', { 
+                    if (clientId) sendProgress(clientId, 'Background removed successfully!', 'completed', {
                         url: staticUrl,
                         previewUrl: staticUrl,
                         downloadUrl: downloadUrl,
@@ -6966,7 +7281,7 @@ const server = http.createServer(async (req, res) => {
                 }
             });
         } catch (e) {
-            try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch(err){}
+            try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch (err) { }
             if (clientId) sendProgress(clientId, `Error: ${e.message}`, 'error');
             if (!res.headersSent) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -7033,7 +7348,7 @@ const server = http.createServer(async (req, res) => {
                     localCandidate = u.pathname.substring(u.pathname.indexOf('/uploads/'));
                 }
             }
-        } catch (e) {}
+        } catch (e) { }
 
         if (localCandidate.startsWith('/uploads/') || !localCandidate.startsWith('http')) {
             const relativePath = localCandidate.startsWith('/uploads/') ? localCandidate.replace('/uploads/', '') : path.basename(localCandidate);
@@ -7181,7 +7496,7 @@ const server = http.createServer(async (req, res) => {
             'Content-Type': 'application/octet-stream',
             'Content-Disposition': makeContentDisposition('attachment', downloadName)
         });
-        
+
         const readStream = fs.createReadStream(filePath);
         readStream.pipe(res);
         return;
@@ -7364,14 +7679,14 @@ const server = http.createServer(async (req, res) => {
                 }
                 res.writeHead(200, htmlHeaders);
                 return res.end(htmlContent);
-            } catch(htmlErr) {
+            } catch (htmlErr) {
                 console.error("HTML Shield injection error:", htmlErr);
             }
         }
 
         const contentType = mimeTypes[ext] || 'application/octet-stream';
-        
-        const headers = { 
+
+        const headers = {
             'Content-Type': contentType,
             'Access-Control-Allow-Origin': '*'
         };
@@ -7388,7 +7703,7 @@ const server = http.createServer(async (req, res) => {
             headers['Cross-Origin-Embedder-Policy'] = 'require-corp';
             headers['Cross-Origin-Opener-Policy'] = 'same-origin';
         }
-        
+
         // HTTP Range Requests Support for Video/Audio Seeking in Browser Players
         const isMediaStream = (ext === '.mp4' || ext === '.mp3' || ext === '.webm' || ext === '.mov' || ext === '.wav' || ext === '.m4a' || ext === '.ogg');
         if (isMediaStream) {
@@ -7425,7 +7740,7 @@ const server = http.createServer(async (req, res) => {
             const shieldScript = generateClientShieldScript(shieldToken);
             if (spaHtml.includes('<head>')) spaHtml = spaHtml.replace('<head>', '<head>\n' + shieldScript);
             else spaHtml = shieldScript + '\n' + spaHtml;
-            res.writeHead(200, { 
+            res.writeHead(200, {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Cross-Origin-Embedder-Policy': 'require-corp',
                 'Cross-Origin-Opener-Policy': 'same-origin',
@@ -7450,16 +7765,16 @@ server.listen(PORT, '0.0.0.0', () => {
         console.log(`🛡️ Host Status: Local/Dev Environment verified (Target VPS: ${AUTHORIZED_VPS_IP})`);
     }
     console.log(`========================================================\n`);
-    
+
     // Pure local engine startup (no external API keys required)
-    
+
     // Background File Cleanup: VPS Zero-Disk Storage Enforcement
     // Purges any residual orphaned media files in uploads/ and downloads/ (protects VPS disk space!)
     const purgeOldMediaFromVPS = () => {
         const tempDirs = [path.join(__dirname, 'uploads'), path.join(__dirname, 'downloads')];
         const maxAgeMs = 60 * 60 * 1000; // 1 hour max age (NEVER delete active media files within 1 hour!)
         const now = Date.now();
-        
+
         tempDirs.forEach(dir => {
             if (fs.existsSync(dir)) {
                 fs.readdir(dir, (err, files) => {
@@ -7515,7 +7830,7 @@ async function runDailyTelegramBackupIfDue() {
         if (fs.existsSync(DAILY_BACKUP_STAMP_FILE)) {
             recordedDate = fs.readFileSync(DAILY_BACKUP_STAMP_FILE, 'utf8').trim();
         }
-    } catch (_) {}
+    } catch (_) { }
     if (recordedDate === today) return;
 
     const { hr, mn } = getColomboTimeParts();
@@ -7556,7 +7871,7 @@ async function runDailyTelegramBackupIfDue() {
                     await uploadMediaToTelegramBot(TELEGRAM_LOGIN_CHAT_ID, sqlDumpPath, 'document', captionSql)
                         .then(() => console.log(`[Backup] Daily SQL snapshot sent to Telegram for ${today}`))
                         .catch(err => console.error(`[Backup] Failed to send SQL snapshot:`, err));
-                    try { fs.unlinkSync(sqlDumpPath); } catch (_) {}
+                    try { fs.unlinkSync(sqlDumpPath); } catch (_) { }
                 }
             } catch (sqlErr) {
                 console.warn('[Backup] SQL export skipped/failed:', sqlErr && sqlErr.message);

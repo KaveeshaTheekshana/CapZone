@@ -2,9 +2,8 @@
 """
 CapZone Studio Speech & Subtitle Engine (Gemini Multimodal + Silero VAD Time-Anchoring)
 - Auto-detects spoken languages directly from audio (Sinhala, Singlish, Tamil, Hindi, English, etc.)
-- Uses Silero VAD local timestamps + compressed 18kbps Opus chunks for zero drift even on 2-hour movies
-- Outputs natural Sri Lankan conversational Sinhala (strict Sinhala Unicode alphabet + clean pillam/conjuncts)
-  or English, using minimal Gemini API requests and reporting exact request & token usage.
+- Uses Silero VAD local timestamps + crisp 24kHz 48kbps MP3 chunks for maximum consonant & pillam clarity
+- Preserves spoken English words in standard English script while enforcing strict Sinhala Unicode spelling.
 """
 
 import base64
@@ -40,9 +39,10 @@ VAD_FRAME_MS = 20
 VAD_FRAME_SAMPLES = int(SAMPLE_RATE * VAD_FRAME_MS / 1000)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-GEMINI_PRIMARY_MODEL = "gemini-3.1-flash-lite"
+GEMINI_PRIMARY_MODEL = "gemini-3-flash-preview"
 GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
-GEMINI_LITE_TRANSLATE_BATCH = 120
+GEMINI_EXTRA_FALLBACK_MODEL = "gemini-3.1-flash-lite"
+GEMINI_LITE_TRANSLATE_BATCH = 100
 
 INDIC_NON_SI_RE = re.compile(r"[\u0900-\u0D7F\u0E00-\u0FFF]")
 INVISIBLE_ZW_RE = re.compile(r"[\u200B\u200C\u200E\u200F\uFEFF]")
@@ -193,25 +193,27 @@ def extract_pcm_wav(media_path, out_wav_path, ffmpeg_cmd="ffmpeg"):
     raise RuntimeError(f"Audio extraction failed: {last_err}")
 
 
-def encode_wav_segment(wav_path, start_sec, end_sec, out_path, ffmpeg_cmd="ffmpeg"):
-    """Compress speech interval to ultra-light 18kbps Opus (.ogg) or 24kbps MP3 for minimal upload & tokens."""
+def encode_wav_segment(source_path, start_sec, end_sec, out_path, ffmpeg_cmd="ffmpeg"):
+    """Slice exact timeline window directly from source media into crisp 24kHz 48kbps MP3 for maximum Sinhala/English clarity."""
     dur = max(0.3, float(end_sec) - float(start_sec))
     ff = resolve_ffmpeg_candidates(ffmpeg_cmd)[0]
-    codec_args = ["-c:a", "libopus", "-b:a", "18k", "-vbr", "on"] if out_path.endswith(".ogg") else ["-c:a", "libmp3lame", "-b:a", "24k"]
+    mp3_out = os.path.splitext(out_path)[0] + ".mp3"
     proc = subprocess.run(
-        [ff, "-y", "-ss", f"{start_sec:.3f}", "-t", f"{dur:.3f}", "-i", wav_path, "-ac", "1", "-ar", "16000", *codec_args, out_path],
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=90,
+        [
+            ff, "-y", "-ss", f"{start_sec:.3f}", "-t", f"{dur:.3f}", "-i", source_path,
+            "-vn", "-ac", "1", "-ar", "24000", "-af", "highpass=f=70",
+            "-c:a", "libmp3lame", "-b:a", "48k", mp3_out,
+        ],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120,
     )
-    if proc.returncode != 0 or not os.path.exists(out_path) or os.path.getsize(out_path) < 100:
-        mp3_fb = os.path.splitext(out_path)[0] + ".mp3"
+    if proc.returncode != 0 or not os.path.exists(mp3_out) or os.path.getsize(mp3_out) < 100:
         proc2 = subprocess.run(
-            [ff, "-y", "-ss", f"{start_sec:.3f}", "-t", f"{dur:.3f}", "-i", wav_path, "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "24k", mp3_fb],
-            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=90,
+            [ff, "-y", "-ss", f"{start_sec:.3f}", "-t", f"{dur:.3f}", "-i", source_path, "-vn", "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame", "-b:a", "48k", mp3_out],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120,
         )
-        if proc2.returncode != 0 or not os.path.exists(mp3_fb):
+        if proc2.returncode != 0 or not os.path.exists(mp3_out):
             raise RuntimeError("Failed encoding audio chunk")
-        return mp3_fb, "audio/mp3"
-    return out_path, ("audio/ogg" if out_path.endswith(".ogg") else "audio/mp3")
+    return mp3_out, "audio/mp3"
 
 
 def scan_silero_windows(wav_path, max_win_sec=11.0, merge_gap_sec=0.36):
@@ -310,16 +312,16 @@ def scan_silero_windows(wav_path, max_win_sec=11.0, merge_gap_sec=0.36):
 
 def pack_vad_chunks(windows, total_sec):
     """
-    Group Silero VAD speech windows into quota-optimal timeline chunks:
-    - <= 5 min audio -> 1 chunk (1 API call total!)
-    - <= 2 hour movie -> ~6-7 min max span / <= 48 VAD segments / split at >= 14s music/silence gaps
-      (~8-15 API calls total for an entire 2-hour film!)
+    Group Silero VAD speech windows into high-accuracy, quota-optimal timeline chunks:
+    - <= 10 min clip -> ~150s max span / <= 32 VAD windows (1-2 API calls with high listening accuracy)
+    - <= 2 hour movie -> ~280s max span / <= 40 VAD windows / split at >= 12s silence
+      (~14-24 API calls total for an entire 2-hour film!)
     """
     if not windows:
         return []
-    max_span = 340.0 if total_sec <= 600.0 else 440.0
-    max_wins = 46
-    silent_split_gap = 14.0
+    max_span = 160.0 if total_sec <= 600.0 else 280.0
+    max_wins = 32 if total_sec <= 600.0 else 40
+    silent_split_gap = 12.0
 
     chunks = []
     cur = [windows[0]]
@@ -408,18 +410,18 @@ def call_gemini_api(parts, api_key, system_instruction="", max_output_tokens=163
     if not api_key:
         raise GeminiAuthOrQuotaError("Gemini API Key එක සපයා නැත. කරුණාකර ඔබගේ Profile හි API Key එක add කරන්න.", 400, "missing_key")
 
-    models_to_try = [GEMINI_PRIMARY_MODEL, GEMINI_FALLBACK_MODEL]
+    models_to_try = [GEMINI_PRIMARY_MODEL, GEMINI_FALLBACK_MODEL, GEMINI_EXTRA_FALLBACK_MODEL]
     last_err = None
 
     for m_idx, model in enumerate(models_to_try):
         url = f"{GEMINI_API_BASE}/{model}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
         gen_cfg = {
-            "temperature": 0.1,
+            "temperature": 0.0,
             "maxOutputTokens": max_output_tokens,
             "responseMimeType": "application/json",
         }
         if "3.6" in model or "3.5" in model:
-            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 128}
 
         payload = {
             "contents": [{"role": "user", "parts": parts}],
@@ -484,17 +486,17 @@ def _load_urllib_parse():
     return urllib
 
 
-def _transcribe_gemini_chunk(chunk_idx, total_chunks, wav_path, chunk_wins, target_language, api_key, ffmpeg_cmd, usage_tracker):
+def _transcribe_gemini_chunk(chunk_idx, total_chunks, media_src_path, chunk_wins, target_language, api_key, ffmpeg_cmd, usage_tracker):
     _load_urllib_parse()
     c_start = max(0.0, chunk_wins[0][0] - 0.15)
     c_end = chunk_wins[-1][1] + 0.15
     rel_dur = max(0.5, c_end - c_start)
 
-    fd, tmp_aud = tempfile.mkstemp(prefix=f"cz_g{chunk_idx}_", suffix=".ogg")
+    fd, tmp_aud = tempfile.mkstemp(prefix=f"cz_g{chunk_idx}_", suffix=".mp3")
     os.close(fd)
     final_aud = tmp_aud
     try:
-        final_aud, mime = encode_wav_segment(wav_path, c_start, c_end, tmp_aud, ffmpeg_cmd=ffmpeg_cmd)
+        final_aud, mime = encode_wav_segment(media_src_path, c_start, c_end, tmp_aud, ffmpeg_cmd=ffmpeg_cmd)
         with open(final_aud, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("ascii")
     finally:
@@ -510,24 +512,26 @@ def _transcribe_gemini_chunk(chunk_idx, total_chunks, wav_path, chunk_wins, targ
 
     if target_is_si:
         sys_inst = (
-            "You are an expert Sri Lankan movie & video subtitler. Listen carefully, auto-detect spoken language(s) "
-            "(Sinhala, Singlish, Tamil, English, Hindi, etc.), and generate accurate Sri Lankan Sinhala subtitles.\n"
-            "STRICT RULES:\n"
-            "1. Language tone: Use natural, friendly everyday spoken Sri Lankan Sinhala (just like Sri Lankans write in Facebook / Messenger chats — relatable and crisp, NEVER stiff formal textbook grammar).\n"
-            "2. Sinhala alphabet purity: Use ONLY authentic Sinhala Unicode letters (අ-ෆ with accurate pillam and \\u200D conjuncts like ප්‍රශ්න, මිත්‍රයා, ක්‍රමය, ඉංග්‍රීසි). NEVER output Hindi, Devanagari, Tamil, Bengali, Malayalam, or Telugu characters.\n"
-            "3. Bilingual words: Keep natural English terms spoken in conversation or modern context (e.g. ICT, Pascal, loop, paper, school, phone, update, online, challenge, video, office, police, hospital, OK) in plain English letters.\n"
-            "4. Exact Time-Mapping: Follow the provided speech windows strictly so timestamps never drift."
+            "You are an elite verbatim Sri Lankan Sinhala & English subtitle transcriber. "
+            "Listen with extreme precision to EVERY spoken syllable, consonant, vowel, and English word.\n"
+            "CRITICAL ACCURACY RULES:\n"
+            "1. ZERO HALLUCINATION: Transcribe ONLY clearly audible human speech inside the speech windows. "
+            "If a section contains ONLY music, singing without clear dialogue, applause, noise, or silence, DO NOT invent words — return empty cues for that part (or {\"lang\":\"none\",\"cues\":[]}).\n"
+            "2. 100% PERFECT SINHALA ORTHOGRAPHY: Use ONLY authentic Sinhala Unicode letters (අ-ෆ) with EXACT පිල්ලම් (ඇලපිල්ල ා, ඇදය ැ/ෑ, ඉස්පිල්ල ි/ී, පාපිල්ල ු/ූ, කොම්බුව ෙ/ේ/ෛ/ො/ෝ, හල් කිරීම ්, රකාරාංශය ්‍ර, යංශය ්‍ය, අනුස්වාරය ං, සංඥක අකුරු ඟ/ඳ/ඬ/ඹ). Verify short/long vowels, ණ/න, ළ/ල, ශ/ෂ/ස (e.g., ඉංග්‍රීසි, විෂයට, ප්‍රශ්න, කොට්ඨාස, සුවිශේෂී, සාමකාමීව). NEVER write garbled phonetic guesses.\n"
+            "3. MANDATORY ENGLISH-IN-ENGLISH RULE: Whenever the speaker speaks ANY English word, phrase, brand, subject, or interjection (even with a Sri Lankan accent, e.g., same, Champions, English, right, OK, class, paper, teacher, school, phone, WhatsApp, YouTube, TikTok, Facebook, video, audio, channel, download, upload, quality, link, update, online, software, actually, but, so, part, number), write that English word accurately in plain ENGLISH letters (Latin script, e.g. \"ඒ same Champions\", \"මගේ YouTube channel එක\", \"නැත්තේ නැහැ. right?\") — NEVER transliterate English words into Sinhala script (NEVER write චමින්පස්, සේම්, රයිට්, ඊපැ, වීඩියෝ, පේපර්, ක්ලාස්)!\n"
+            "4. Conversational Tone & Timing: Keep natural everyday spoken Sri Lankan Sinhala (Messenger style) and map timestamps strictly inside the speech windows."
         )
         prompt = (
             f"Clip duration: {rel_dur:.2f}s. Verified active speech windows in seconds:\n{vad_lines}\n\n"
             "Return ONLY valid JSON object:\n"
-            '{"lang":"<detected iso code e.g. si|en|ta|hi>","cues":[{"s":float_start,"e":float_end,"t":"caption"}]}\n'
-            "Split long speech into natural short subtitle cues strictly inside those start->end speech windows."
+            '{"lang":"<detected iso code e.g. si|en|ta|hi|none>","cues":[{"s":float_start,"e":float_end,"t":"verbatim caption"}]}\n'
+            "Split dialogue into concise natural subtitle cues strictly inside those start->end speech windows."
         )
     else:
         sys_inst = (
-            "You are an expert multilingual movie & video subtitler. Auto-detect spoken language(s) and transcribe "
-            "or translate cleanly into natural conversational English subtitles with exact spoken timing."
+            "You are an elite verbatim multilingual movie & video subtitler. Listen carefully to every word, "
+            "auto-detect spoken language(s), and transcribe or translate accurately into natural conversational English subtitles.\n"
+            "If there is only music or noise with no clear spoken speech, return {\"lang\":\"none\",\"cues\":[]}."
         )
         prompt = (
             f"Clip duration: {rel_dur:.2f}s. Verified active speech windows in seconds:\n{vad_lines}\n\n"
@@ -575,7 +579,7 @@ def cues_to_words_and_srt(cues, target_language="Sinhala", words_limit=1):
         if not toks:
             continue
         s, e = float(c["start"]), max(float(c["start"]) + 0.18, float(c["end"]))
-        weights = [max(2.0, float(len(re.sub(r"[^A-Za-z0-9\u0D80-\u0DFF]", "", t)))) for t in toks]
+        weights = [max(1.5, float(len(re.sub(r"[^A-Za-z0-9\u0D85-\u0DC6]", "", t)))) for t in toks]
         tot_w = sum(weights) or 1.0
         cur_w = 0.0
         for tok, w in zip(toks, weights):
@@ -630,7 +634,12 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
         log_step(f"[STEP] Audio extract from {os.path.basename(media_path)}...")
         extract_pcm_wav(media_path, tmp_wav, ffmpeg_cmd=ffmpeg_cmd)
 
-        windows, total_sec = scan_silero_windows(tmp_wav, max_win_sec=11.0, merge_gap_sec=0.36)
+        windows, total_sec = scan_silero_windows(tmp_wav, max_win_sec=8.0, merge_gap_sec=0.32)
+        try:
+            if os.path.exists(tmp_wav):
+                os.remove(tmp_wav)
+        except Exception:
+            pass
         log_step(f"[STEP] Speech scan found {len(windows)} voice sections across {round(total_sec, 1)}s.")
         if not windows:
             return {"srt": "", "en_srt": "", "si_srt": "", "words": [], "api_requests_used": 0, "tokens_used": 0}
@@ -646,7 +655,7 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
         max_workers = min(3, total_chunks)
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futs = [
-                pool.submit(_transcribe_gemini_chunk, idx, total_chunks, tmp_wav, cw, target_language, gemini_key, ffmpeg_cmd, usage_tracker)
+                pool.submit(_transcribe_gemini_chunk, idx, total_chunks, media_path, cw, target_language, gemini_key, ffmpeg_cmd, usage_tracker)
                 for idx, cw in enumerate(chunks)
             ]
             for fut in as_completed(futs):
@@ -754,8 +763,8 @@ def _translate_batch_gemini(batch_items, tgt_name, tgt_is_si, api_key, usage_tra
             "Translate subtitle lines into natural, relatable everyday spoken Sri Lankan Sinhala "
             "(like Facebook/Messenger spoken Sri Lankan Sinhala, never stiff textbook phrasing).\n"
             "STRICT RULES:\n"
-            "1. Use ONLY valid Sinhala Unicode alphabet (අ-ෆ with crisp pillam & \\u200D conjuncts like ප්‍රශ්න, මිත්‍රයා, විශ්වනාත්). NEVER use Hindi, Devanagari, Tamil, or Telugu characters.\n"
-            "2. Keep modern tech/common everyday English loanwords (e.g. phone, school, online, update, software, OK, police, office, hospital, same, challenges) in English when natural.\n"
+            "1. Use ONLY valid Sinhala Unicode alphabet (අ-ෆ with exact පිල්ලම්: ි/ී/ු/ූ/ැ/ෑ/ෙ/ේ/ො/ෝ/්/්‍ර/්‍ය/ං like ප්‍රශ්න, මිත්‍රයා, විශ්වනාත්, කොට්ඨාස). NEVER use Hindi, Devanagari, Tamil, or Telugu characters.\n"
+            "2. Keep modern tech/common everyday English words & names (e.g. same, Champions, phone, school, online, update, software, OK, police, office, hospital, YouTube, WhatsApp, TikTok, download, right, class, paper, channel) in English letters when spoken or natural.\n"
             '3. Return ONLY strict JSON: {"items":[{"id":int,"out":str}]} with exact 1-to-1 id mapping.'
         )
     else:

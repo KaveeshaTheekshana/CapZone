@@ -3037,10 +3037,11 @@ window.handleGeminiErrorCode = function(errData) {
           const videoPlayer = document.getElementById(type + 'VideoPlayer');
           const audioPlayer = document.getElementById(type + 'AudioPlayer');
           const qBadge = document.getElementById(type + 'ResultQualityBadge');
+          const resolvedSocialQ = data.qualityLabel || data.quality || '';
           if (qBadge) {
-            qBadge.textContent = isAudioFormat
+            qBadge.textContent = resolvedSocialQ || (isAudioFormat
               ? '320kbps MP3'
-              : (type === 'tiktok' ? 'No Watermark HD' : ((qualityLevel || 'HD').toUpperCase() + ' MP4'));
+              : (type === 'tiktok' ? 'Max HD (No Watermark)' : 'Max Original HD MP4'));
           }
 
           if (format === 'video') {
@@ -3068,7 +3069,7 @@ window.handleGeminiErrorCode = function(errData) {
               id: data.projectId || undefined,
               type: mediaType,
               title: data.title || projectTitle,
-              metadata: `${isAudioFormat ? 'Audio MP3' : 'Video MP4'} - ${qualityLevel || 'HD'}`,
+              metadata: `${isAudioFormat ? 'Audio MP3' : 'Video MP4'} - ${resolvedSocialQ || 'Max HD'}`,
               media_url: finalDlUrl,
               payload: {
                 url: url,
@@ -4399,6 +4400,88 @@ window.handleGeminiErrorCode = function(errData) {
     // ==========================================
     // 🎬 YOUTUBE STUDIO CLIENT ENGINE
     // ==========================================
+    let _ytProbeTimer = null;
+    let _lastProbedYtUrl = '';
+
+    window.onYouTubeUrlInputChange = function (val) {
+      const url = (val || '').trim();
+      if (_ytProbeTimer) clearTimeout(_ytProbeTimer);
+      if (!/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([\w-]{11})/i.test(url)) return;
+      _ytProbeTimer = setTimeout(() => {
+        if (url !== _lastProbedYtUrl) window.fetchYouTubeAvailableQualities(url);
+      }, 450);
+    };
+
+    window.fetchYouTubeAvailableQualities = async function (rawUrlArg) {
+      const inp = document.getElementById('youtubeUrlInput');
+      const url = ((typeof rawUrlArg === 'string' ? rawUrlArg : (inp ? inp.value : '')) || '').trim();
+      if (!url || !/(?:youtube\.com|youtu\.be)/i.test(url)) return;
+      _lastProbedYtUrl = url;
+
+      const metaCard = document.getElementById('ytProbeMetaCard');
+      const thumbEl = document.getElementById('ytProbeThumb');
+      const titleEl = document.getElementById('ytProbeTitle');
+      const statusEl = document.getElementById('ytProbeStatus');
+      const hintEl = document.getElementById('ytQualityHint');
+      const groupEl = document.getElementById('ytVideoQualityGroup');
+      const btnEl = document.getElementById('ytCheckQualitiesBtn');
+
+      if (metaCard) metaCard.classList.remove('hidden');
+      if (statusEl) statusEl.textContent = 'Checking all available resolutions (Cookie-less)...';
+      if (hintEl) hintEl.textContent = 'Scanning...';
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Checking...'; }
+
+      try {
+        if (window._capzoneApiProbePromise) { try { await window._capzoneApiProbePromise; } catch (_) {} }
+        const res = await fetch((window.API_BASE_URL || '') + '/api/youtube-formats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.qualities) && data.qualities.length > 0) {
+          if (thumbEl && data.thumbnail) thumbEl.src = data.thumbnail;
+          if (titleEl && data.title) titleEl.textContent = data.title;
+          if (statusEl) statusEl.textContent = `${data.qualities.length} genuine qualities ready (${data.qualities[0].shortLabel} max)`;
+          if (hintEl) hintEl.textContent = `${data.qualities.length} Real Qualities`;
+          if (groupEl) {
+            groupEl.innerHTML = '';
+            data.qualities.forEach((qObj, idx) => {
+              const lbl = document.createElement('label');
+              lbl.className = 'cursor-pointer';
+              const radio = document.createElement('input');
+              radio.type = 'radio';
+              radio.name = 'ytQuality';
+              radio.value = qObj.quality;
+              radio.className = 'peer sr-only';
+              if (idx === 0) radio.checked = true;
+              const pill = document.createElement('div');
+              pill.className = 'py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs leading-tight';
+              const mainTxt = document.createElement('div');
+              mainTxt.textContent = qObj.shortLabel || qObj.quality;
+              pill.appendChild(mainTxt);
+              if (qObj.sizeMb > 0) {
+                const subTxt = document.createElement('div');
+                subTxt.className = 'text-[9px] opacity-80 font-semibold';
+                subTxt.textContent = `~${qObj.sizeMb}MB`;
+                pill.appendChild(subTxt);
+              }
+              lbl.appendChild(radio);
+              lbl.appendChild(pill);
+              groupEl.appendChild(lbl);
+            });
+          }
+        } else {
+          if (statusEl) statusEl.textContent = 'Default HD/4K quality presets ready';
+          if (hintEl) hintEl.textContent = 'All Resolutions';
+        }
+      } catch (_) {
+        if (statusEl) statusEl.textContent = 'Ready to extract maximum quality';
+      } finally {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🔍 Check All Qualities'; }
+      }
+    };
+
     window.handleYouTubeSubmit = async function (e) {
       if (e) e.preventDefault();
       if (window._capzoneApiProbePromise) { try { await window._capzoneApiProbePromise; } catch (pe) {} }
@@ -4455,9 +4538,9 @@ window.handleGeminiErrorCode = function(errData) {
 
         const isAudioFormat = (format === 'audio');
         const qNum = String(selectedQuality).replace(/[^0-9]/g, '') || (isAudioFormat ? '320' : '1080');
-        const displayQuality = data.qualityLabel || (isAudioFormat
+        const displayQuality = data.qualityLabel || data.quality || (isAudioFormat
           ? (qNum + ' kbps MP3 (High Quality)')
-          : (qNum === '1080' ? '1080p Full HD MP4' : (qNum === '720' ? '720p HD MP4' : qNum + 'p MP4')));
+          : (qNum === '2160' ? '2160p 4K UHD MP4' : (qNum === '1440' ? '1440p 2K QHD MP4' : (qNum === '1080' ? '1080p Full HD MP4' : (qNum === '720' ? '720p HD MP4' : qNum + 'p MP4')))));
 
         const qBadge = document.getElementById('ytResultQualityBadge');
         if (qBadge) qBadge.textContent = displayQuality;
