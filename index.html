@@ -798,7 +798,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
             <div class="flex items-center gap-2 text-xs sm:text-sm font-black text-white">
               <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span id="landingLiveStatusText">All Systems Operational · CapZone Cloud Online</span>
+              <span id="landingLiveStatusText">All Systems Operational · CapZone Studio Online</span>
             </div>
             <span class="text-[11px] font-mono text-sky-300 font-bold">v2.0 Ocean Engine</span>
           </div>
@@ -907,7 +907,7 @@
           </div>
           <div class="cz-bento-card rounded-3xl p-5 space-y-2">
             <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-xl">🔑</div>
-            <h3 class="text-base font-black text-white">Personal Key &amp; Live Sync</h3>
+            <h3 class="text-base font-black text-white">Personal Key &amp; History</h3>
             <p class="text-xs text-sky-100/75 leading-relaxed">ඔබේ Gmail ගිණුමට අදාළ Gemini Key එක සුරක්ෂිතව Save කර සජීවී තත්ත්වය බලාගත හැක.</p>
           </div>
           <div class="cz-bento-card rounded-3xl p-5 space-y-2">
@@ -1031,7 +1031,9 @@
       <footer class="border-t border-white/10 bg-[#03091a]/80">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
           <span>&copy; 2026 <b class="text-white">CapZone Studio</b> &middot; Developed by Kaveesha Theekshana</span>
-          <span class="text-sky-300 font-semibold">Cloud Synced &middot; Mobile Ready</span>
+          <a href="https://wa.me/94722926276" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 font-bold transition-colors">
+            <span>💬 Developer Contact: +94 72 292 6276</span>
+          </a>
         </div>
       </footer>
     </div>
@@ -1149,7 +1151,7 @@
           </div>
           <div class="mt-6 pt-4 border-t border-white/20 text-[11px] text-blue-100/90 font-semibold flex justify-between">
             <span>&copy; 2026 CapZone Studio</span>
-            <span>Gmail + Cloud Sync</span>
+            <span>Quick Gmail Sign-In</span>
           </div>
         </div>
 
@@ -1760,7 +1762,7 @@
       </div>
 
       <div class="text-[11px] text-slate-400 text-center">
-        Best Quality (cloud) · audio is sent securely for transcription, then deleted. Nothing is stored.
+        Best Quality · Uploaded audio is removed automatically right after processing.
       </div>
     </div>
   </section>
@@ -1787,7 +1789,7 @@
         YouTube <span class="text-red-600">Video & Audio</span>
       </h1>
       <p class="text-sm text-slate-500 max-w-lg mx-auto">
-        No cookies needed — load all genuine YouTube video qualities (up to 4K 2160p) or 320kbps crystal-clear MP3.
+        Download YouTube videos in available resolutions (up to 4K 2160p) or crystal-clear 320kbps MP3 audio.
       </p>
     </div>
 
@@ -1960,7 +1962,7 @@
         <!-- In-Browser Video Player Preview -->
         <div id="youtubeVideoPreviewBox" data-cz-player="video" data-cz-accent="red" style="display: block;" class="capzone-player-shell overflow-hidden rounded-2xl border border-slate-800 shadow-2xl">
           <div class="relative w-full bg-black flex items-center justify-center">
-            <video id="youtubeVideoPlayer" playsinline preload="metadata" class="w-full max-h-80 object-contain"></video>
+            <video id="youtubeVideoPlayer" playsinline preload="auto" class="w-full max-h-80 object-contain"></video>
           </div>
         </div>
 
@@ -2324,7 +2326,7 @@
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
           <label class="text-xs font-bold text-slate-700 flex items-center justify-between">
             <span class="flex items-center gap-1.5"><svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg> Target Translation Language</span>
-            <span class="text-[10px] text-blue-700 font-bold bg-blue-100 px-2.5 py-0.5 rounded-full border border-blue-200">CapZone Smart Sync</span>
+            <span class="text-[10px] text-blue-700 font-bold bg-blue-100 px-2.5 py-0.5 rounded-full border border-blue-200">Fast Translator</span>
           </label>
           <select id="srtTranslateTargetLang"
             class="w-full px-4 py-3.5 bg-white border border-slate-200 rounded-xl text-slate-900 outline-none focus:border-blue-500 transition-colors shadow-xs text-sm font-semibold">
@@ -2620,44 +2622,13 @@
         Super Object Detection <span class="text-emerald-600">Background Remover</span>
       </h1>
       <p class="text-sm text-slate-500 max-w-lg mx-auto">
-        Dual-engine studio object detection for ultra-clean transparent cutouts.
+        Automatic high-precision subject cutout for crisp transparent PNG images.
       </p>
     </div>
 
     <!-- Center Card -->
     <div class="bg-white border border-slate-200/90 rounded-[32px] p-6 sm:p-10 shadow-xl space-y-6">
       
-      <!-- Model Selector -->
-      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-        <label class="text-xs font-bold text-slate-700">Select Cutout Precision Mode</label>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label class="cursor-pointer">
-            <input type="radio" name="bgModelChoice" value="birefnet-general" checked class="peer sr-only" id="bgModelBirefnet" />
-            <div class="p-3.5 rounded-xl bg-white border border-slate-200 peer-checked:border-emerald-500 peer-checked:bg-emerald-50/70 transition-all flex items-center gap-3 shadow-xs">
-              <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-              </div>
-              <div class="text-left">
-                <div class="text-xs font-black text-slate-900">CapZone Pro Edge</div>
-                <div class="text-[10px] text-slate-500">Fine hair, fur &amp; complex edge precision</div>
-              </div>
-            </div>
-          </label>
-          <label class="cursor-pointer">
-            <input type="radio" name="bgModelChoice" value="u2net" class="peer sr-only" id="bgModelU2net" />
-            <div class="p-3.5 rounded-xl bg-white border border-slate-200 peer-checked:border-emerald-500 peer-checked:bg-emerald-50/70 transition-all flex items-center gap-3 shadow-xs">
-              <div class="w-9 h-9 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-              </div>
-              <div class="text-left">
-                <div class="text-xs font-black text-slate-900">CapZone Turbo HD</div>
-                <div class="text-[10px] text-slate-500">Ultra-fast instant cutout for portraits &amp; products</div>
-              </div>
-            </div>
-          </label>
-        </div>
-      </div>
-
       <!-- File Dropzone -->
       <div id="bgDropzone"
         onclick="document.getElementById('bgFileInput').click()"
@@ -2701,7 +2672,7 @@
       <button type="button" id="bgSubmitBtn" onclick="window.handleBgRemoverSubmit(event)"
         class="w-full py-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm rounded-2xl transition-all shadow-xl shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer active:scale-98">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z"/></svg>
-        <span>Remove Background (Super Object Cutout)</span>
+        <span>Remove Background</span>
       </button>
 
       <!-- Magic Progress Card -->
@@ -2770,7 +2741,7 @@
             <span>Back to Home</span>
           </button>
           <span class="px-3 py-1 rounded-full bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold">
-            Cloud Synced Profile
+            Account &amp; Key Profile
           </span>
         </div>
 
@@ -2962,7 +2933,11 @@
           </div>
           <div class="flex flex-wrap items-center justify-center gap-2">
             <span class="cz-credit"><span class="text-slate-400">Developed by</span> <b class="text-white">Kaveesha Theekshana</b></span>
-            <span class="cz-credit"><span class="text-emerald-400">&#10003;</span> <b>Cloud Synced</b></span>
+            <a href="https://wa.me/94722926276" target="_blank" rel="noopener noreferrer" class="cz-credit hover:bg-emerald-500/20 hover:border-emerald-400/50 transition-colors cursor-pointer">
+              <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.391c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.328-2 1.406-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.031-1.313-5-4.375-5.156-4.578-.156-.203-1.234-1.641-1.234-3.125s.781-2.219 1.063-2.531c.281-.313.609-.391.813-.391.203 0 .406 0 .578.016.188.016.438-.078.688.531.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.531-.156.188-.328.422-.469.563-.156.156-.313.328-.141.625.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.703.813 2 .953.297.141.484.219.563.344.078.125.078.734-.172 1.438z"/></svg>
+              <span class="text-slate-300">Developer Contact:</span>
+              <b class="text-emerald-300">+94 72 292 6276</b>
+            </a>
           </div>
         </div>
         <div class="mt-6 pt-4 border-t border-white/10 text-[11px] text-slate-400 text-center sm:text-left">

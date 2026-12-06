@@ -380,34 +380,39 @@ window.handleGeminiErrorCode = function(errData) {
     // ==========================================
     function sanitizeMediaName(name) {
       if (!name || typeof name !== 'string') return 'media';
-      // Strip directory paths and file extensions
-      let base = name.split('/').pop().split('\\').pop().replace(/\.[^/.]+$/, '');
-      // Strip any existing CapZone suffix/prefix to avoid duplicates like CapZone_CapZone
+      let base = name.split('/').pop().split('\\').pop();
+      // Strip domain markers BEFORE stripping extension so ".top" is never mistaken for the extension
+      base = base.replace(/(?:[_\s.-]*(?:https?:\/\/)?(?:www[._-]+)?capzone(?:[._-]*top)?)+(?=$|\.[a-z0-9]{1,5}$)/gi, '');
+      base = base.replace(/\.(mp4|mp3|m4a|webm|mov|wav|ogg|srt|vtt|txt|png|jpg|jpeg|webp|gif|svg|pdf|docx|xlsx|pptx)$/i, '');
       base = base
-        .replace(/(?:www\.)?capzone\.top/gi, '')
+        .replace(/(?:[_\s.-]*(?:https?:\/\/)?(?:www[._-]+)?capzone(?:[._-]*top)?)+$/gi, '')
         .replace(/capzone/gi, '')
-        .replace(/[_\s.-]+$/, '');
+        .replace(/(?:[_\s.-]*www)+$/gi, '')
+        .replace(/[_\s.-]+$/g, '');
       // Preserve Unicode Sinhala characters (\u0D80-\u0DFF), English letters, numbers, and dashes
       base = base.replace(/[^\w\s\u0D80-\u0DFF-]/g, '').trim().replace(/\s+/g, '_').replace(/_+/g, '_');
-      base = base.replace(/^_+|_+$/g, '');
+      base = base.replace(/(?:[_\s.-]*www)+$/gi, '').replace(/^_+|_+$/g, '');
       return base || 'media';
     }
 
     function buildCapZoneFileName({ originalName, type, lang, ext }) {
       const base = sanitizeMediaName(originalName || 'media');
-      let cleanExt = (ext || '').replace(/^\./, '');
+      let cleanExt = String(ext || '').replace(/^\./, '').toLowerCase();
+      if (cleanExt === 'top') cleanExt = '';
 
       // 1. SRT Subtitle Files (Sinhala or English + www.capzone.top)
       if (type === 'srt' || cleanExt === 'srt') {
+        const cleanBase = base.replace(/(?:_(?:Sinhala|English|Unicode|FM_Abhaya))+$/gi, '') || base;
         const rawLang = (lang || '').toLowerCase();
         const langLabel = (rawLang.includes('english') || rawLang === 'en') ? 'English' : 'Sinhala';
-        return `${base}_${langLabel}_www.capzone.top.srt`;
+        return `${cleanBase}_${langLabel}_www.capzone.top.srt`;
       }
 
       // 2. Background Remover Media
       if (type === 'nobg' || type === 'background') {
-        const targetExt = cleanExt || 'png';
-        return `${base}_NoBg_www.capzone.top.${targetExt}`;
+        const cleanBase = base.replace(/(?:_NoBg)+$/gi, '') || base;
+        const targetExt = (cleanExt && cleanExt !== 'mp4') ? cleanExt : 'png';
+        return `${cleanBase}_NoBg_www.capzone.top.${targetExt}`;
       }
 
       // 3. Audio / MP3 Files
@@ -417,7 +422,8 @@ window.handleGeminiErrorCode = function(errData) {
 
       // 4. Scripts / Text
       if (type === 'script' || cleanExt === 'txt') {
-        return `${base}_Script_www.capzone.top.txt`;
+        const cleanBase = base.replace(/(?:_Script)+$/gi, '') || base;
+        return `${cleanBase}_Script_www.capzone.top.txt`;
       }
 
       // 5. Default Media (Videos, etc.)
@@ -957,7 +963,7 @@ window.handleGeminiErrorCode = function(errData) {
         if (window.currentSrtFile && window.currentSrtFile.name) {
           baseName = window.currentSrtFile.name.replace(/\.[^/.]+$/, '');
         } else if (window._activeSrtDownload && window._activeSrtDownload.downloadFileName) {
-          baseName = window._activeSrtDownload.downloadFileName.replace(/\.[^/.]+$/, '').replace(/_(FM_Abhaya|Unicode_CapCut|CapZone|www\.capzone\.top|Sinhala|English)$/gi, '');
+          baseName = window._activeSrtDownload.downloadFileName.replace(/\.[^/.]+$/, '').replace(/(?:_(?:FM_Abhaya|Unicode_CapCut|CapZone|www\.capzone\.top|capzone\.top|Sinhala|English|www))+$/gi, '');
         }
         baseName = baseName.replace(/[^a-zA-Z0-9_\u0D80-\u0DFF-]/g, '_').replace(/_+$/, '') || 'Subtitles';
         const filename = `${baseName}${extSuffix}.srt`;
@@ -1209,7 +1215,7 @@ window.handleGeminiErrorCode = function(errData) {
         if (waBtn) {
           const userEmail = window.currentUserEmail || localStorage.getItem('capzone_user_email') || 'Creator';
           const waText = encodeURIComponent(`Hello Admin, මට CapZone එකේ උපසිරැසි ජනනය කිරීමේදී ගැටලුවක් ඇති විය.\n\n👤 User: ${userEmail}\nකරුණාකර සහය වන්න.`);
-          waBtn.href = `https://wa.me/94760246304?text=${waText}`;
+          waBtn.href = `https://wa.me/94722926276?text=${waText}`;
         }
         modal.style.display = 'flex';
         try { if (typeof lucide !== 'undefined') lucide.createIcons(); } catch (e) { }
@@ -1887,7 +1893,7 @@ window.handleGeminiErrorCode = function(errData) {
       tempMedia.onerror = () => {
         URL.revokeObjectURL(objUrl);
         window.currentMediaDuration = null;
-        if (durationEl) durationEl.innerText = 'Auto Cloud Check';
+        if (durationEl) durationEl.innerText = 'Checking duration...';
         if (tierEl) tierEl.innerText = 'Calculated on upload';
         if (alertEl) {
           alertEl.className = 'p-3 rounded-xl text-xs bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-start gap-2';
@@ -3018,7 +3024,7 @@ window.handleGeminiErrorCode = function(errData) {
           const isAudioFormat = (format === 'audio');
           const ext = isAudioFormat ? 'mp3' : 'mp4';
           const platformName = (type === 'fb' ? 'Facebook' : 'TikTok');
-          const rawTitle = data.filename ? data.filename.replace(/\.[^/.]+$/, "") : (data.title || `${platformName}_Media`);
+          const rawTitle = (data.title && String(data.title).trim()) || (data.filename ? data.filename.replace(/\.[^/.]+$/, "") : `${platformName}_Media`);
           const safeDlFilename = buildCapZoneFileName({
             originalName: rawTitle,
             type: isAudioFormat ? 'audio' : 'video',
@@ -3048,6 +3054,7 @@ window.handleGeminiErrorCode = function(errData) {
             if (videoBox) videoBox.style.display = 'block';
             if (audioBox) audioBox.style.display = 'none';
             if (videoPlayer) {
+              videoPlayer.preload = 'auto';
               videoPlayer.src = playablePreviewUrl;
               videoPlayer.load();
               if (window.CapZonePlayer) window.CapZonePlayer.syncSource(videoPlayer);
@@ -3465,7 +3472,7 @@ window.handleGeminiErrorCode = function(errData) {
         const timeStr = formatTimeAgo(p.date);
         const safeTitle = esc(p.title || (p.payload && p.payload.filename) || (p.payload && p.payload.url) || (displayType + ' Project'));
         const tgBadge = p.telegram_file_id
-          ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Cloud Saved</span>'
+          ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Saved</span>'
           : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 shrink-0">Saved</span>';
 
         let thumbnailHtml = '';
@@ -4427,7 +4434,7 @@ window.handleGeminiErrorCode = function(errData) {
       const btnEl = document.getElementById('ytCheckQualitiesBtn');
 
       if (metaCard) metaCard.classList.remove('hidden');
-      if (statusEl) statusEl.textContent = 'Checking all available resolutions (Cookie-less)...';
+      if (statusEl) statusEl.textContent = 'Checking available resolutions...';
       if (hintEl) hintEl.textContent = 'Scanning...';
       if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Checking...'; }
 
@@ -4565,7 +4572,7 @@ window.handleGeminiErrorCode = function(errData) {
         }
 
         const ext = (isAudioFormat ? 'mp3' : 'mp4');
-        const rawTitle = data.filename ? data.filename.replace(/\.[^/.]+$/, '') : (data.title || 'YouTube_Media');
+        const rawTitle = (data.title && String(data.title).trim()) || (data.filename ? data.filename : 'YouTube_Media');
         const safeDlFilename = buildCapZoneFileName({
           originalName: rawTitle,
           type: isAudioFormat ? 'audio' : 'video',
@@ -4582,11 +4589,16 @@ window.handleGeminiErrorCode = function(errData) {
         const audioBox = document.getElementById('youtubeAudioPreviewBox');
         const videoPlayer = document.getElementById('youtubeVideoPlayer');
         const audioPlayer = document.getElementById('youtubeAudioPlayer');
+        const ytThumbEl = document.getElementById('ytProbeThumb');
 
         if (!isAudioFormat) {
           if (videoBox) videoBox.style.display = 'block';
           if (audioBox) audioBox.style.display = 'none';
           if (videoPlayer) {
+            if (ytThumbEl && ytThumbEl.src && ytThumbEl.src.startsWith('http')) {
+              videoPlayer.poster = ytThumbEl.src;
+            }
+            videoPlayer.preload = 'auto';
             videoPlayer.src = playablePreview;
             videoPlayer.load();
             if (window.CapZonePlayer) window.CapZonePlayer.syncSource(videoPlayer);
@@ -5218,12 +5230,12 @@ window.handleGeminiErrorCode = function(errData) {
       if (nameEl) nameEl.textContent = file.name;
       if (sizeEl) sizeEl.textContent = (file.size / (1024 * 1024)).toFixed(2) + ' MB - Ready for cutout';
 
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        if (prevImg) prevImg.src = e.target.result;
-        if (prevArea) prevArea.style.display = 'block';
-      };
-      reader.readAsDataURL(file);
+      const prevUrl = URL.createObjectURL(file);
+      if (prevImg) {
+        prevImg.onload = function () { try { URL.revokeObjectURL(prevUrl); } catch (_) {} };
+        prevImg.src = prevUrl;
+      }
+      if (prevArea) prevArea.style.display = 'block';
     };
 
     window.resetBgRemover = function () {
@@ -5250,6 +5262,7 @@ window.handleGeminiErrorCode = function(errData) {
 
     window.applyBgCutoutResult = function (resultData) {
       if (!resultData) return;
+      if (window._bgPollTimer) { clearInterval(window._bgPollTimer); window._bgPollTimer = null; }
       const rawUrl = resultData.previewUrl || resultData.url || resultData.downloadUrl || '';
       const rawDlUrl = resultData.downloadUrl || resultData.url || resultData.previewUrl || '';
       if (!rawUrl) return;
@@ -5274,13 +5287,8 @@ window.handleGeminiErrorCode = function(errData) {
       if (resArea) resArea.style.display = 'block';
       if (resImg) resImg.src = bustUrl;
 
-      const origBgBase = (window.currentBgFile && window.currentBgFile.name)
-        ? window.currentBgFile.name.replace(/\.[^/.]+$/, '').replace(/[^\w\s\u0D80-\u0DFF-]/g, '').trim().replace(/\s+/g, '_')
-        : '';
-      let outName = resultData.fileName || resultData.filename || (origBgBase ? `${origBgBase}_NoBg_www.capzone.top.png` : 'cutout_www.capzone.top.png');
-      if (!/www\.capzone\.top/i.test(outName)) {
-        outName = buildCapZoneFileName({ originalName: origBgBase || outName, type: 'nobg', ext: 'png' });
-      }
+      const origBgBase = (window.currentBgFile && window.currentBgFile.name) ? window.currentBgFile.name : (resultData.fileName || resultData.filename || 'cutout');
+      const outName = buildCapZoneFileName({ originalName: origBgBase, type: 'nobg', ext: 'png' });
       if (dlBtn) {
         let dlTarget = fullDlUrl;
         if (dlTarget.includes('/api/download') && !dlTarget.includes('name=')) {
@@ -5302,8 +5310,7 @@ window.handleGeminiErrorCode = function(errData) {
       if (window._bgPollTimer) { clearInterval(window._bgPollTimer); window._bgPollTimer = null; }
       if (window._capzoneApiProbePromise) { try { await window._capzoneApiProbePromise; } catch (pe) {} }
 
-      const modelRadio = document.querySelector('input[name="bgModelChoice"]:checked');
-      const chosenModel = modelRadio ? modelRadio.value : 'birefnet-general';
+      const chosenModel = 'isnet-general-use';
 
       const prevArea = document.getElementById('bgOriginalPreviewArea');
       const scanOverlay = document.getElementById('bgLiveScanOverlay');
@@ -5361,7 +5368,7 @@ window.handleGeminiErrorCode = function(errData) {
             stopPoll();
             return;
           }
-          if (Date.now() - startedAt > 120000) {
+          if (Date.now() - startedAt > 180000) {
             stopPoll();
             if (scanOverlay) scanOverlay.style.display = 'none';
             if (progCard) progCard.style.display = 'none';

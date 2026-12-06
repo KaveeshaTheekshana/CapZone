@@ -1239,9 +1239,14 @@ async function probeYouTubeAvailableFormats(rawUrl) {
     });
 
     let info = null;
-    if (warpUp) info = await runDumpJson(true);
-    if (!info) info = await runDumpJson(false);
-    if (!info) info = await runDumpJson(warpUp, ['--extractor-args', 'youtube:player_client=android_vr,web_safari,tv']);
+    const [dumpRes, ytsRes] = await Promise.allSettled([
+        runDumpJson(warpUp),
+        httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 10000)
+    ]);
+    if (dumpRes.status === 'fulfilled' && dumpRes.value) {
+        info = dumpRes.value;
+    }
+    const ytsFast = (ytsRes.status === 'fulfilled') ? ytsRes.value : null;
 
     let title = (info && info.title) || '';
     let author = (info && (info.uploader || info.channel)) || '';
@@ -1275,19 +1280,21 @@ async function probeYouTubeAvailableFormats(rawUrl) {
         }
     }
 
-    // Cookie-less Tier 2 format probe: ytsdownloader.com /api/resolve (100% real downloadable heights)
-    if (byHeight.size === 0) {
+    // Tier 2 format probe: ytsdownloader.com /api/resolve (real downloadable heights)
+    if (byHeight.size === 0 || (ytsFast && Array.isArray(ytsFast.formats))) {
         try {
-            const yts = await httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 10000);
+            const yts = ytsFast || await httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 10000);
             if (yts && Array.isArray(yts.formats)) {
                 if (yts.title && !title) title = String(yts.title).trim();
                 if (yts.channel && !author) author = String(yts.channel).trim();
-                if (yts.thumbnail) thumbnail = yts.thumbnail;
+                if (yts.thumbnail && (!info || !info.thumbnail)) thumbnail = yts.thumbnail;
                 if (yts.durationSeconds && !duration) duration = Number(yts.durationSeconds);
-                for (const fm of yts.formats) {
-                    const fh = Number(fm && fm.height) || parseInt(String(fm && (fm.quality || fm.formatId) || '').replace(/[^\d]/g, ''), 10) || 0;
-                    if (fh >= 144) {
-                        byHeight.set(fh, { quality: `${fh}p`, height: fh, fps: 0, sizeBytes: 0, formatId: fm.formatId || `${fh}p` });
+                if (byHeight.size === 0) {
+                    for (const fm of yts.formats) {
+                        const fh = Number(fm && fm.height) || parseInt(String(fm && (fm.quality || fm.formatId) || '').replace(/[^\d]/g, ''), 10) || 0;
+                        if (fh >= 144) {
+                            byHeight.set(fh, { quality: `${fh}p`, height: fh, fps: 0, sizeBytes: 0, formatId: fm.formatId || `${fh}p` });
+                        }
                     }
                 }
             }
@@ -2584,12 +2591,19 @@ function sendProgress(clientId, message, status = 'processing', extraData = null
 // ----------------------------------------------------------------------
 function ensureCapZoneDomainFileName(name, fallbackExt = '') {
     let raw = String(name || 'CapZone_Output').trim();
-    const ext = path.extname(raw) || (fallbackExt ? (fallbackExt.startsWith('.') ? fallbackExt : '.' + fallbackExt) : '');
-    let base = path.basename(raw, path.extname(raw));
+    // Strip domain suffixes first so ".top" is never misread as the file extension
+    raw = raw.replace(/(?:[_\s.-]*(?:https?:\/\/)?(?:www[._-]+)?capzone(?:[._-]*top)?)+(?=$|\.[a-z0-9]{1,5}$)/gi, '');
+    const parsedExt = path.extname(raw);
+    const knownExts = /\.(mp4|mp3|m4a|webm|mov|wav|ogg|srt|vtt|txt|png|jpg|jpeg|webp|gif|svg|pdf|docx|xlsx|pptx|zip)$/i;
+    const ext = (parsedExt && (knownExts.test(parsedExt) || !fallbackExt))
+        ? parsedExt
+        : (fallbackExt ? (fallbackExt.startsWith('.') ? fallbackExt : '.' + fallbackExt) : '');
+    let base = (parsedExt && parsedExt === ext) ? raw.slice(0, -parsedExt.length) : raw;
     base = base
-        .replace(/(?:[_\s.-]*(?:www\.)?capzone\.top)+$/gi, '')
+        .replace(/(?:[_\s.-]*(?:https?:\/\/)?(?:www[._-]+)?capzone(?:[._-]*top)?)+$/gi, '')
         .replace(/(?:[_\s.-]*CapZone)+$/gi, '')
-        .replace(/[_\s-]+$/g, '');
+        .replace(/(?:[_\s.-]*www)+$/gi, '')
+        .replace(/[_\s.-]+$/g, '');
     if (!base) base = 'Output';
     return `${base}_www.capzone.top${ext}`;
 }
@@ -2985,6 +2999,8 @@ function sanitizeUserProgressMessage(rawMsg) {
     msg = msg.replace(/\bFFmpeg\b/gi, 'CapZone Audio Engine');
     msg = msg.replace(/\bmms(-[a-z0-9]+)?\b/gi, 'CapZone Precision Sync');
     msg = msg.replace(/\bWhisper\b/gi, 'CapZone Speech Engine');
+    msg = msg.replace(/[\(\s]*cookie-?less[\)\s]*/gi, ' ');
+    msg = msg.replace(/\s{2,}/g, ' ').trim();
     return msg;
 }
 
@@ -3285,7 +3301,49 @@ async function resolveRedirectUrl(targetUrl, maxHops = 5) {
     return cur;
 }
 
+function resolveFfmpegBin() {
+    if (typeof ffmpegPath !== 'undefined' && ffmpegPath && fs.existsSync(ffmpegPath)) return ffmpegPath;
+    if (fs.existsSync('/usr/bin/ffmpeg')) return '/usr/bin/ffmpeg';
+    if (fs.existsSync('/usr/local/bin/ffmpeg')) return '/usr/local/bin/ffmpeg';
+    return 'ffmpeg';
+}
+
+function ensureFastStartMp4(mp4Path) {
+    return new Promise((resolve) => {
+        if (!mp4Path || !fs.existsSync(mp4Path)) return resolve(false);
+        const ffBin = resolveFfmpegBin();
+        const fsTmp = `${mp4Path}.faststart.mp4`;
+        try {
+            const ff = require('child_process').spawn(ffBin, [
+                '-y', '-i', mp4Path, '-c', 'copy', '-movflags', '+faststart', fsTmp
+            ], { windowsHide: true });
+            const timer = setTimeout(() => { try { ff.kill(); } catch (_) { } resolve(false); }, 35000);
+            ff.on('close', (code) => {
+                clearTimeout(timer);
+                if (code === 0 && fs.existsSync(fsTmp) && fs.statSync(fsTmp).size > 1024) {
+                    try {
+                        fs.unlinkSync(mp4Path);
+                        fs.renameSync(fsTmp, mp4Path);
+                        return resolve(true);
+                    } catch (_) { }
+                }
+                try { if (fs.existsSync(fsTmp)) fs.unlinkSync(fsTmp); } catch (_) { }
+                resolve(false);
+            });
+            ff.on('error', () => { clearTimeout(timer); resolve(false); });
+        } catch (_) { resolve(false); }
+    });
+}
+
 async function downloadSocialMediaWithYtDlp(videoUrl, format = 'video', clientId = null, quality = '1080') {
+    const out = await _downloadSocialMediaCore(videoUrl, format, clientId, quality);
+    if (out && out.filePath && format !== 'audio' && out.filePath.toLowerCase().endsWith('.mp4')) {
+        await ensureFastStartMp4(out.filePath);
+    }
+    return out;
+}
+
+async function _downloadSocialMediaCore(videoUrl, format = 'video', clientId = null, quality = '1080') {
     let resolvedInputUrl = (videoUrl || '').trim();
     if (/facebook\.com\/share\/|fb\.watch\/|fb\.me\/|fb\.com\//i.test(resolvedInputUrl)) {
         try { resolvedInputUrl = await resolveRedirectUrl(resolvedInputUrl); } catch (e) { }
@@ -3489,10 +3547,10 @@ async function downloadSocialMediaWithYtDlp(videoUrl, format = 'video', clientId
             req.on('timeout', () => { req.destroy(); rej(new Error('timeout')); });
         });
 
-        // Fallback Tier 1: ytsdownloader.com (/api/resolve + /api/prepare) — 100% Cookie-less 1080p/720p/480p/360p/240p
+        // Tier 1: ytsdownloader.com (/api/resolve + /api/prepare) — 1080p/720p/480p/360p/240p
         try {
-            if (clientId) sendProgress(clientId, 'Step 2: Extracting cookie-less HD YouTube stream...', 'processing');
-            const yts = await httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 12000);
+            if (clientId) sendProgress(clientId, 'Step 2: Preparing HD YouTube stream...', 'processing');
+            const yts = await httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 15000);
             if (yts && yts.videoId && Array.isArray(yts.formats) && yts.formats.length > 0) {
                 const ytsTitle = yts.title || 'YouTube_Media';
                 const sortedFmts = yts.formats.slice().sort((a, b) => (Number(b.height) || 0) - (Number(a.height) || 0));
@@ -3512,10 +3570,10 @@ async function downloadSocialMediaWithYtDlp(videoUrl, format = 'video', clientId
                     ? sortedFmts[sortedFmts.length - 1]
                     : (sortedFmts.find(f => (Number(f.height) || 0) <= hTarget) || sortedFmts[sortedFmts.length - 1]);
                 if (picked && picked.formatId) {
-                    let prep = await httpJsonRequest('https://ytsdownloader.com/api/prepare', 'POST', { videoId: yts.videoId, formatId: picked.formatId }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 15000);
-                    for (let poll = 0; poll < 20 && prep && prep.status !== 'ready' && prep.status !== 'failed' && prep.job; poll++) {
+                    let prep = await httpJsonRequest('https://ytsdownloader.com/api/prepare', 'POST', { videoId: yts.videoId, formatId: picked.formatId }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 45000);
+                    for (let poll = 0; poll < 25 && prep && prep.status !== 'ready' && prep.status !== 'failed' && prep.job; poll++) {
                         await new Promise(r => setTimeout(r, 2500));
-                        prep = await httpJsonRequest(`https://ytsdownloader.com/api/prepare?job=${encodeURIComponent(prep.job)}`, 'GET', null, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 15000);
+                        prep = await httpJsonRequest(`https://ytsdownloader.com/api/prepare?job=${encodeURIComponent(prep.job)}`, 'GET', null, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 25000);
                     }
                     let streamPath = prep && (prep.url || prep.downloadUrl || (prep.token ? `/api/download?v=${encodeURIComponent(yts.videoId)}&quality=${encodeURIComponent(picked.formatId)}&t=${encodeURIComponent(prep.token)}` : ''));
                     if (streamPath) {
@@ -6905,7 +6963,7 @@ const server = http.createServer(async (req, res) => {
                     throw new Error("Invalid YouTube URL. Please provide a valid YouTube link.");
                 }
 
-                if (clientId) sendProgress(clientId, 'Step 1: Connecting cookie-less to YouTube stream & fetching metadata...', 'processing');
+                if (clientId) sendProgress(clientId, 'Step 1: Connecting to YouTube & fetching video info...', 'processing');
 
                 const quality = parsed.quality || (format === 'audio' ? (parsed.bitrate || '320k') : '1080p');
                 const dlResult = await downloadSocialMediaWithYtDlp(videoUrl, format, clientId, quality);
@@ -7321,7 +7379,7 @@ const server = http.createServer(async (req, res) => {
             const pyCmd = (typeof getPythonCommand === 'function') ? getPythonCommand() : (os.platform() === 'win32' ? 'py' : 'python3');
             const scriptPath = path.join(__dirname, 'bg_remover.py');
             const outputPath = path.join(uploadDir, `nobg_${Date.now()}.png`);
-            const requestedModel = (fields && fields.model) || reqUrl.searchParams.get('model') || 'birefnet-general';
+            const requestedModel = 'isnet-general-use';
             console.log(`[Background Remover] Starting cutout (${requestedModel}) for ${file.originalFilename || file.filename || 'image'}`);
 
             if (clientId) sendProgress(clientId, 'Detecting subjects & removing background...', 'processing');
@@ -7823,7 +7881,7 @@ const server = http.createServer(async (req, res) => {
             headers['Cross-Origin-Opener-Policy'] = 'same-origin';
         }
 
-        // HTTP Range Requests Support for Video/Audio Seeking in Browser Players
+        // HTTP Range Requests Support for instant <video> preview seeking & HEAD probing
         const isMediaStream = (ext === '.mp4' || ext === '.mp3' || ext === '.webm' || ext === '.mov' || ext === '.wav' || ext === '.m4a' || ext === '.ogg');
         if (isMediaStream) {
             headers['Accept-Ranges'] = 'bytes';
@@ -7832,17 +7890,33 @@ const server = http.createServer(async (req, res) => {
 
             if (range) {
                 const parts = range.replace(/bytes=/, '').split('-');
-                const start = parseInt(parts[0], 10);
-                const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1;
+                let start = parseInt(parts[0], 10);
+                let end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1;
+                if (isNaN(start) && !isNaN(end)) {
+                    start = Math.max(0, stat.size - end);
+                    end = stat.size - 1;
+                }
+                if (isNaN(start) || start < 0) start = 0;
+                if (isNaN(end) || end >= stat.size) end = stat.size - 1;
+                if (start > end) {
+                    res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stat.size}` });
+                    return res.end();
+                }
                 const chunksize = (end - start) + 1;
                 headers['Content-Range'] = `bytes ${start}-${end}/${stat.size}`;
                 headers['Content-Length'] = chunksize;
                 res.writeHead(206, headers);
-                return fs.createReadStream(filePath, { start, end }).pipe(res);
+                if (req.method === 'HEAD') return res.end();
+                const stream = fs.createReadStream(filePath, { start, end });
+                res.on('close', () => { try { stream.destroy(); } catch (_) { } });
+                return stream.pipe(res);
             } else {
                 headers['Content-Length'] = stat.size;
                 res.writeHead(200, headers);
-                return fs.createReadStream(filePath).pipe(res);
+                if (req.method === 'HEAD') return res.end();
+                const stream = fs.createReadStream(filePath);
+                res.on('close', () => { try { stream.destroy(); } catch (_) { } });
+                return stream.pipe(res);
             }
         }
 

@@ -223,7 +223,7 @@ window.showLandingOrDashboard = function (isSignedIn) {
       const j = await r.json();
       const el = document.getElementById('landingLiveStatusText');
       if (el && j && j.success) {
-        el.textContent = 'All Systems Operational · CapZone Cloud Online';
+        el.textContent = 'All Systems Operational · CapZone Studio Online';
       }
     }
   } catch (_) {}
@@ -293,7 +293,7 @@ window.updateUserProfileUI = function (data, jobsList, metaInfo) {
       freeBadge.textContent = 'Removed on Google';
     }
     if (reqLineEl) reqLineEl.textContent = 'API Key Removed / Invalid on Google';
-    if (pctPillEl) pctPillEl.textContent = 'Synced & Cleared';
+    if (pctPillEl) pctPillEl.textContent = 'Cleared';
     if (modelsTextEl) modelsTextEl.textContent = 'ඔබගේ Key එක Google AI Studio වෙතින් ඉවත් කර ඇති බැවින් මෙතැනින්ද ඉවත් කෙරුණි. අලුත් Key එකක් Save කරන්න.';
   } else if (!hasKey) {
     if (freeBadge) {
