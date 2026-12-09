@@ -443,42 +443,10 @@ window.updateUserProfileUI = function (data, jobsList, metaInfo) {
   }
 
   const navDot = document.getElementById('navKeyStatusDot');
-  const keyBadge = document.getElementById('profileKeyBadge');
-  const quotaBadge = document.getElementById('profileQuotaStatusBadge');
-  const statusStr = String(data.last_quota_status || 'ready');
-
-  if (hasKey && keyValid) {
-    if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
-    if (keyBadge) {
-      keyBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200';
-      keyBadge.textContent = 'Live Verified';
-    }
-  } else {
-    if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
-    if (keyBadge) {
-      keyBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200';
-      keyBadge.textContent = (removedFromGoogle || statusStr === 'removed_on_google') ? 'Removed on Google' : 'Key Required';
-    }
-  }
-
-  if (quotaBadge) {
-    if (statusStr === 'rate_limited' || (geminiLive && geminiLive.rate_limited)) {
-      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200';
-      quotaBadge.textContent = 'Speed Limit (429)';
-    } else if (removedFromGoogle || statusStr === 'removed_on_google' || statusStr === 'invalid_key') {
-      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 border border-red-200';
-      quotaBadge.textContent = 'Removed / Invalid Key';
-    } else if (!hasKey) {
-      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
-      quotaBadge.textContent = 'Waiting for API Key';
-    } else if (geminiLive && geminiLive.verified_live) {
-      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
-      const qTier = String(geminiLive.service_tier || '').toLowerCase() === 'standard' ? 'Standard Tier' : (String(geminiLive.service_tier || '').toLowerCase() === 'free' ? 'Free Tier' : 'Google Live');
-      quotaBadge.textContent = `${qTier} · 200 OK`;
-    } else {
-      quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200';
-      quotaBadge.textContent = 'Key Active';
-    }
+  if (navDot) {
+    navDot.className = (hasKey && keyValid)
+      ? 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'
+      : 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
   }
 
   window.applyTimeOfDayTheme();
