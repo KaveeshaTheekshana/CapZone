@@ -217,12 +217,11 @@ window.showLandingOrDashboard = function (isSignedIn) {
 (async function checkLandingStatus() {
   try {
     const fetchFn = window.originalFetch || window.fetch;
-    const url = await apiUrl('/php-api/health');
+    const url = await apiUrl('/api/recent-tasks');
     const r = await fetchFn(url, { cache: 'no-store' });
     if (r && r.ok) {
-      const j = await r.json();
       const el = document.getElementById('landingLiveStatusText');
-      if (el && j && j.success) {
+      if (el) {
         el.textContent = 'All Systems Operational · CapZone Studio Online';
       }
     }
@@ -752,14 +751,14 @@ onAuthStateChanged(auth, async (user) => {
       return 'Up to ' + (2 * easeProgress).toFixed(1) + 'h';
     }
     if (kind === 'calls') {
-      if (easeProgress <= 0) return '0–0 Calls';
-      if (easeProgress >= 1) return '10–18 Calls';
-      return Math.round(10 * easeProgress) + '–' + Math.round(18 * easeProgress) + ' Calls';
+      if (easeProgress <= 0) return '0%';
+      if (easeProgress >= 1) return '99%';
+      return Math.round(99 * easeProgress) + '%';
     }
     if (kind === 'quota') {
-      if (easeProgress <= 0) return '~0/day';
-      if (easeProgress >= 1) return '~1,000/day';
-      return '~' + Math.round(1000 * easeProgress).toLocaleString('en-US') + '/day';
+      if (easeProgress <= 0) return '0 Tools';
+      if (easeProgress >= 1) return '7+ Tools';
+      return Math.round(7 * easeProgress) + '+ Tools';
     }
     if (kind === 'formats') {
       if (easeProgress <= 0) return '0 Formats';
