@@ -68,10 +68,10 @@ window.getTimeOfDayPhase = function () {
   try { pref = localStorage.getItem('capzone_theme_pref') || 'auto'; } catch (_) {}
   if (pref === 'sunny') pref = 'afternoon';
   if (pref === 'morning' || pref === 'afternoon' || pref === 'evening' || pref === 'night') return { phase: pref, pref };
-  const d = new Date(), hr = d.getHours(), mn = d.getMinutes();
+  const d = new Date(), hr = d.getHours();
   if (hr >= 5 && hr < 12) return { phase: 'morning', pref: 'auto' };
-  if (hr >= 12 && (hr < 16 || (hr === 16 && mn < 30))) return { phase: 'afternoon', pref: 'auto' };
-  if ((hr === 16 && mn >= 30) || hr === 17 || (hr === 18 && mn < 45)) return { phase: 'evening', pref: 'auto' };
+  if (hr >= 12 && hr < 16) return { phase: 'afternoon', pref: 'auto' };
+  if (hr >= 16 && hr < 18) return { phase: 'evening', pref: 'auto' };
   return { phase: 'night', pref: 'auto' };
 };
 
@@ -285,6 +285,26 @@ window.updateUserProfileUI = function (data, jobsList, metaInfo) {
   const reqLineEl = document.getElementById('profileReqToday');
   const pctPillEl = document.getElementById('profileQuotaPct');
   const modelsTextEl = document.getElementById('profileLiveModelsText');
+  const tierValEl = document.getElementById('profileGoogleTierVal');
+  const tokenValEl = document.getElementById('profileGoogleTokenVal');
+  const quotaValEl = document.getElementById('profileGoogleQuotaVal');
+  const barWrapEl = document.getElementById('profileQuotaBarWrap');
+  const barEl = document.getElementById('profileQuotaBar');
+
+  const rawTier = String((geminiLive && geminiLive.service_tier) || '').toLowerCase();
+  const tierLabel = rawTier === 'standard' ? 'Standard (Paid Billing)' : (rawTier === 'free' ? 'Free Tier' : 'Verified Key');
+  const inTok = Number((geminiLive && geminiLive.input_token_limit) || 0);
+  const outTok = Number((geminiLive && geminiLive.output_token_limit) || 0);
+  const tokenWindowStr = (inTok > 0 && outTok > 0) ? `${formatCompactNum(inTok)} In / ${formatCompactNum(outTok)} Out` : 'Checking...';
+  const toggleQuotaBar = (show, pct, isWarn) => {
+    if (barWrapEl) barWrapEl.classList.toggle('hidden', !show);
+    if (barEl && show) {
+      barEl.style.width = `${Math.max(4, Math.min(100, Number(pct || 0)))}%`;
+      barEl.className = isWarn
+        ? 'h-full rounded-full bg-gradient-to-r from-amber-500 to-red-500 transition-all duration-500'
+        : 'h-full rounded-full bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 transition-all duration-500';
+    }
+  };
 
   if (removedFromGoogle || (!hasKey && data.last_quota_status === 'removed_on_google')) {
     if (freeBadge) {
@@ -293,7 +313,11 @@ window.updateUserProfileUI = function (data, jobsList, metaInfo) {
     }
     if (reqLineEl) reqLineEl.textContent = 'API Key Removed / Invalid on Google';
     if (pctPillEl) pctPillEl.textContent = 'Cleared';
-    if (modelsTextEl) modelsTextEl.textContent = 'ඔබගේ Key එක Google AI Studio වෙතින් ඉවත් කර ඇති බැවින් මෙතැනින්ද ඉවත් කෙරුණි. අලුත් Key එකක් Save කරන්න.';
+    if (modelsTextEl) modelsTextEl.textContent = 'ඔබගේ Key එක Google වෙතින් ඉවත් කර ඇති බැවින් මෙතැනින්ද ඉවත් කෙරුණි. අලුත් Key එකක් Save කරන්න.';
+    if (tierValEl) tierValEl.textContent = 'Not Linked';
+    if (tokenValEl) tokenValEl.textContent = '—';
+    if (quotaValEl) quotaValEl.textContent = 'Key Cleared';
+    toggleQuotaBar(false, 0, false);
   } else if (!hasKey) {
     if (freeBadge) {
       freeBadge.className = 'px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-black';
@@ -301,33 +325,63 @@ window.updateUserProfileUI = function (data, jobsList, metaInfo) {
     }
     if (reqLineEl) reqLineEl.textContent = 'No Gemini API Key Linked';
     if (pctPillEl) pctPillEl.textContent = 'Add Key';
-    if (modelsTextEl) modelsTextEl.textContent = 'Google AI Studio වෙතින් ඔබේ Key එක ලබාගෙන පහතින් Add කරන්න.';
+    if (modelsTextEl) modelsTextEl.textContent = 'පහතින් ඔබේ Gemini API Key එක Save කළ පසු සජීවී Google Limit සහ Tier මෙතැනින් පෙන්වයි.';
+    if (tierValEl) tierValEl.textContent = 'No API Key';
+    if (tokenValEl) tokenValEl.textContent = '—';
+    if (quotaValEl) quotaValEl.textContent = 'Waiting for Key';
+    toggleQuotaBar(false, 0, false);
   } else if (geminiLive && geminiLive.rate_limited) {
+    const qCeiling = geminiLive.quota_value ? `Limit: ${geminiLive.quota_value}` : 'Rate Limit (429)';
+    const retryStr = geminiLive.retry_delay ? ` · Retry ${geminiLive.retry_delay}` : '';
     if (freeBadge) {
       freeBadge.className = 'px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-black';
-      freeBadge.textContent = 'Gemini 429 Limit';
+      freeBadge.textContent = rawTier ? `${tierLabel} · 429 Limit` : 'Gemini 429 Limit';
     }
-    if (reqLineEl) reqLineEl.textContent = 'Gemini Web: Rate Limit (HTTP 429)';
-    if (pctPillEl) pctPillEl.textContent = `${reqToday} Calls Today`;
-    if (modelsTextEl) modelsTextEl.textContent = geminiLive.error || 'Gemini API quota/rate limit reached. Check live quota on Google AI Studio.';
+    if (reqLineEl) reqLineEl.textContent = `Google API: ${qCeiling}${retryStr} · ${reqToday} Calls Today`;
+    if (pctPillEl) pctPillEl.textContent = qCeiling;
+    if (modelsTextEl) modelsTextEl.textContent = geminiLive.quota_metric
+      ? `Google Quota Exceeded (${geminiLive.quota_metric}${geminiLive.quota_value ? `, max ${geminiLive.quota_value}` : ''})${retryStr}`
+      : (geminiLive.error || 'Google Gemini quota/rate limit reached.');
+    if (tierValEl) tierValEl.textContent = tierLabel;
+    if (tokenValEl) tokenValEl.textContent = tokenWindowStr;
+    if (quotaValEl) {
+      quotaValEl.className = 'text-sm sm:text-base font-black text-amber-700 mt-0.5';
+      quotaValEl.textContent = `429 Hit · ${qCeiling}${retryStr}`;
+    }
+    toggleQuotaBar(true, 100, true);
   } else if (geminiLive && geminiLive.verified_live) {
-    const mCount = Number(geminiLive.models_count || geminiLive.gemini_models_count || 0);
-    const sample = Array.isArray(geminiLive.active_models_sample) ? geminiLive.active_models_sample.slice(0, 3).join(', ') : '';
+    const mCount = Number(geminiLive.gemini_models_count || geminiLive.models_count || 0);
+    const totalModels = Number(geminiLive.models_count || mCount || 0);
+    const modelDisp = geminiLive.target_model_display || geminiLive.target_model || 'Gemini 3 Flash Preview';
     if (freeBadge) {
       freeBadge.className = 'px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-black';
-      freeBadge.textContent = `✓ Gemini Web Live (${mCount} Models)`;
+      freeBadge.textContent = `✓ ${tierLabel} · 200 OK`;
     }
-    if (reqLineEl) reqLineEl.textContent = `Gemini Web: Live Active (200 OK) · ${reqToday} Calls Today`;
-    if (pctPillEl) pctPillEl.textContent = `${mCount} Models`;
-    if (modelsTextEl) modelsTextEl.textContent = (sample ? `Active: ${sample}` : 'Verified live with Google Gemini Web') + ' · Click "Gemini Web Quota ↗" for live Google RPD/Billing.';
+    if (reqLineEl) reqLineEl.textContent = `Google Live Status: ${tierLabel} (Active 200 OK) · ${reqToday} Calls Today`;
+    if (pctPillEl) pctPillEl.textContent = `${mCount || totalModels} Gemini Models`;
+    if (modelsTextEl) modelsTextEl.textContent = `Active Model: ${modelDisp} · Window: ${tokenWindowStr} · ${totalModels} Models Available`;
+    if (tierValEl) tierValEl.textContent = tierLabel;
+    if (tokenValEl) tokenValEl.textContent = tokenWindowStr;
+    if (quotaValEl) {
+      quotaValEl.className = 'text-sm sm:text-base font-black text-emerald-700 mt-0.5';
+      quotaValEl.textContent = `Active (200 OK) · ${reqToday} Calls Today`;
+    }
+    toggleQuotaBar(false, 0, false);
   } else if (keyValid) {
     if (freeBadge) {
       freeBadge.className = 'px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-black';
       freeBadge.textContent = '✓ Key Active';
     }
     if (reqLineEl) reqLineEl.textContent = `Gemini Key Linked · ${reqToday} Calls Today`;
-    if (pctPillEl) pctPillEl.textContent = 'Live Ready';
-    if (modelsTextEl) modelsTextEl.textContent = 'Click "Live Check" to verify directly with Google Gemini Web or open Google AI Studio Quota.';
+    if (pctPillEl) pctPillEl.textContent = 'Ready';
+    if (modelsTextEl) modelsTextEl.textContent = 'Click "Check Google Limit" to inspect live Tier, Token Limit & Quota status.';
+    if (tierValEl) tierValEl.textContent = 'Key Active';
+    if (tokenValEl) tokenValEl.textContent = tokenWindowStr;
+    if (quotaValEl) {
+      quotaValEl.className = 'text-sm sm:text-base font-black text-blue-700 mt-0.5';
+      quotaValEl.textContent = `Ready · ${reqToday} Calls Today`;
+    }
+    toggleQuotaBar(false, 0, false);
   } else {
     if (freeBadge) {
       freeBadge.className = 'px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-black';
@@ -335,6 +389,10 @@ window.updateUserProfileUI = function (data, jobsList, metaInfo) {
     }
     if (reqLineEl) reqLineEl.textContent = 'API Key Needs Verification';
     if (pctPillEl) pctPillEl.textContent = 'Unverified';
+    if (tierValEl) tierValEl.textContent = 'Unverified';
+    if (tokenValEl) tokenValEl.textContent = '—';
+    if (quotaValEl) quotaValEl.textContent = 'Pending Check';
+    toggleQuotaBar(false, 0, false);
   }
 
   const maskedEl = document.getElementById('profileKeyMasked');
@@ -415,7 +473,8 @@ window.updateUserProfileUI = function (data, jobsList, metaInfo) {
       quotaBadge.textContent = 'Waiting for API Key';
     } else if (geminiLive && geminiLive.verified_live) {
       quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
-      quotaBadge.textContent = 'Gemini Web: 200 OK';
+      const qTier = String(geminiLive.service_tier || '').toLowerCase() === 'standard' ? 'Standard Tier' : (String(geminiLive.service_tier || '').toLowerCase() === 'free' ? 'Free Tier' : 'Google Live');
+      quotaBadge.textContent = `${qTier} · 200 OK`;
     } else {
       quotaBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200';
       quotaBadge.textContent = 'Key Active';
@@ -423,65 +482,18 @@ window.updateUserProfileUI = function (data, jobsList, metaInfo) {
   }
 
   window.applyTimeOfDayTheme();
-  if (Array.isArray(jobsList)) {
-    window.renderProfileJobsHistory(jobsList);
-  }
 };
 
-window.renderProfileJobsHistory = function (jobs) {
-  const wrap = document.getElementById('profileJobsList');
-  if (!wrap) return;
-  if (!jobs || !jobs.length) {
-    wrap.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 font-medium">තවම සෑදූ SRT ඉතිහාසයක් නොමැත. ඔබේ පළමු වීඩියෝව හෝ .srt ගොනුව upload කරන්න!</div>`;
-    return;
-  }
-  wrap.innerHTML = jobs.map((j) => {
-    const typeLabel = j.job_type === 'srt_translate' ? 'SRT Translate' : 'Video Captions';
-    const typeCls = j.job_type === 'srt_translate' ? 'bg-cyan-100 text-cyan-800' : 'bg-blue-100 text-blue-800';
-    return `
-      <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 hover:border-blue-300 transition-colors">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${typeCls}">${typeLabel}</span>
-            <span class="text-xs font-bold text-slate-900 truncate max-w-[180px] sm:max-w-xs">${escapeHtml(j.title || 'Subtitles')}</span>
-          </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-2.5">
-            <span>Target: <b>${escapeHtml(j.target_lang || 'Sinhala')}</b></span>
-            <span>Blocks: <b>${Number(j.blocks_count || 0)}</b></span>
-            <span>Requests: <b class="text-blue-700">${Number(j.api_requests_used || 0)}</b></span>
-            <span>Tokens: <b>${formatCompactNum(j.tokens_used || 0)}</b></span>
-          </div>
-        </div>
-        <button type="button" onclick="window.deleteProfileJob(${Number(j.id)})"
-          class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors cursor-pointer shrink-0">Delete</button>
-      </div>
-    `;
-  }).join('');
-};
-
-window.deleteProfileJob = async function (jobId) {
-  const email = (window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
-  if (!email || !jobId) return;
-  try {
-    const fetchFn = window.originalFetch || window.fetch;
-    await fetchFn(await apiUrl('/php-api/delete-job'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, job_id: jobId })
-    });
-    window.fetchUserProfile(email);
-  } catch (_) {}
-};
-
-window.fetchUserProfile = async function (email) {
+window.fetchUserProfile = async function (email, forceProbe = false) {
   const uEmail = (email || window.currentUserEmail || localStorage.getItem('capzone_user_email') || '').toLowerCase().trim();
   if (!uEmail || !uEmail.includes('@') || uEmail === 'creator@capzone.top') return null;
-  if (window._activeProfilePromise) return window._activeProfilePromise;
+  if (window._activeProfilePromise && !forceProbe) return window._activeProfilePromise;
   window._isFetchingProfile = true;
   window._activeProfilePromise = (async () => {
     try {
       const fetchFn = window.originalFetch || window.fetch;
-      const url = await apiUrl(`/php-api/profile?email=${encodeURIComponent(uEmail)}&_t=${Date.now()}`);
+      const forceParam = forceProbe ? '&force=1' : '';
+      const url = await apiUrl(`/php-api/profile?email=${encodeURIComponent(uEmail)}&live_probe=1${forceParam}&_t=${Date.now()}`);
       const res = await fetchFn(url, { cache: 'no-store' });
       if (res && res.ok) {
         const json = await res.json();

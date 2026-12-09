@@ -36,6 +36,38 @@ function cz_require_internal(): void {
     }
 }
 
+function cz_format_gemini_live_payload(array $live): array {
+    $isRevoked = !empty($live['revoked']);
+    $isRateLimited = !empty($live['rate_limited']) || ((int)($live['generation_http_status'] ?? 0) === 429) || ((int)($live['code'] ?? 0) === 429);
+    $isValid = !empty($live['valid']) && !$isRevoked;
+    $out = [
+        'verified_live' => $isValid && !$isRateLimited,
+        'key_valid' => $isValid,
+        'revoked' => $isRevoked,
+        'rate_limited' => $isRateLimited,
+        'network_error' => !empty($live['network_error']),
+        'http_status' => (int)($live['generation_http_status'] ?? $live['code'] ?? 200),
+        'checked_at' => (string)($live['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
+        'models_count' => (int)($live['model_count'] ?? 0),
+        'gemini_models_count' => (int)($live['gemini_models_count'] ?? 0),
+        'active_models_sample' => $live['active_models_sample'] ?? [],
+        'rate_limit_headers' => $live['rate_limit_headers'] ?? [],
+    ];
+    if (!empty($live['target_model'])) $out['target_model'] = (string)$live['target_model'];
+    if (!empty($live['target_model_display'])) $out['target_model_display'] = (string)$live['target_model_display'];
+    if (!empty($live['input_token_limit'])) $out['input_token_limit'] = (int)$live['input_token_limit'];
+    if (!empty($live['output_token_limit'])) $out['output_token_limit'] = (int)$live['output_token_limit'];
+    if (!empty($live['service_tier'])) $out['service_tier'] = (string)$live['service_tier'];
+    if (array_key_exists('generation_ok', $live)) $out['generation_ok'] = (bool)$live['generation_ok'];
+    if (!empty($live['generation_error'])) $out['generation_error'] = (string)$live['generation_error'];
+    if (isset($live['quota_value'])) $out['quota_value'] = (string)$live['quota_value'];
+    if (!empty($live['quota_metric'])) $out['quota_metric'] = (string)$live['quota_metric'];
+    if (!empty($live['quota_id'])) $out['quota_id'] = (string)$live['quota_id'];
+    if (!empty($live['retry_delay'])) $out['retry_delay'] = (string)$live['retry_delay'];
+    if (!empty($live['error'])) $out['error'] = (string)$live['error'];
+    return $out;
+}
+
 try {
     if ($method === 'GET' && $route === '/health') {
         $pdo = cz_db();
@@ -120,6 +152,8 @@ try {
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             cz_json_out(400, ['success' => false, 'error' => 'Valid email is required']);
         }
+        $liveProbe = (($_GET['live_probe'] ?? '1') !== '0');
+        $forceProbe = (($_GET['force'] ?? '0') === '1');
         $pdo = cz_db();
         cz_reset_daily_if_needed($pdo, $email);
 
@@ -136,7 +170,7 @@ try {
         $rawKey = trim((string)($userRow['gemini_api_key'] ?? ''));
 
         if ($rawKey !== '') {
-            $live = cz_verify_gemini_key_live($rawKey);
+            $live = cz_verify_gemini_key_live($rawKey, $liveProbe, $forceProbe);
             $now = date('Y-m-d H:i:s');
             if (!empty($live['revoked'])) {
                 $clr = $pdo->prepare("UPDATE users SET gemini_api_key = '', gemini_key_valid = 0, last_quota_status = 'removed_on_google', updated_at = ? WHERE email = ?");
@@ -145,54 +179,29 @@ try {
                 $userRow = $stmt->fetch();
                 $removedFromGoogle = true;
                 $googleRevokedReason = (string)($live['error'] ?? 'API key revoked or removed on Google.');
-                $geminiLive = [
-                    'verified_live' => false,
-                    'revoked' => true,
-                    'http_status' => (int)($live['code'] ?? 400),
-                    'error' => $googleRevokedReason,
-                    'checked_at' => (string)($live['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
-                    'aistudio_usage_url' => 'https://aistudio.google.com/usage',
-                ];
+                $geminiLive = cz_format_gemini_live_payload($live);
+            } elseif (!empty($live['valid']) && !empty($live['rate_limited'])) {
+                $updLim = $pdo->prepare("UPDATE users SET gemini_key_valid = 1, last_quota_status = 'rate_limited', updated_at = ? WHERE email = ?");
+                $updLim->execute([$now, $email]);
+                $stmt->execute([$email]);
+                $userRow = $stmt->fetch();
+                $geminiLive = cz_format_gemini_live_payload($live);
             } elseif (!empty($live['valid'])) {
-                if ((int)($userRow['gemini_key_valid'] ?? 0) !== 1 || ($userRow['last_quota_status'] ?? '') === 'removed_on_google') {
+                if ((int)($userRow['gemini_key_valid'] ?? 0) !== 1 || in_array(($userRow['last_quota_status'] ?? ''), ['removed_on_google', 'rate_limited', 'missing_key'], true)) {
                     $fix = $pdo->prepare("UPDATE users SET gemini_key_valid = 1, last_quota_status = 'ready', updated_at = ? WHERE email = ?");
                     $fix->execute([$now, $email]);
                     $stmt->execute([$email]);
                     $userRow = $stmt->fetch();
                 }
-                $geminiLive = [
-                    'verified_live' => true,
-                    'http_status' => (int)($live['code'] ?? 200),
-                    'checked_at' => (string)($live['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
-                    'models_count' => (int)($live['model_count'] ?? 0),
-                    'gemini_models_count' => (int)($live['gemini_models_count'] ?? 0),
-                    'active_models_sample' => $live['active_models_sample'] ?? [],
-                    'rate_limit_headers' => $live['rate_limit_headers'] ?? [],
-                    'aistudio_usage_url' => 'https://aistudio.google.com/usage',
-                ];
+                $geminiLive = cz_format_gemini_live_payload($live);
             } elseif ((int)($live['code'] ?? 0) === 429) {
                 $updLim = $pdo->prepare("UPDATE users SET last_quota_status = 'rate_limited', updated_at = ? WHERE email = ?");
                 $updLim->execute([$now, $email]);
                 $stmt->execute([$email]);
                 $userRow = $stmt->fetch();
-                $geminiLive = [
-                    'verified_live' => false,
-                    'rate_limited' => true,
-                    'http_status' => 429,
-                    'error' => (string)($live['error'] ?? 'Quota exceeded on Google Gemini.'),
-                    'checked_at' => (string)($live['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
-                    'rate_limit_headers' => $live['rate_limit_headers'] ?? [],
-                    'aistudio_usage_url' => 'https://aistudio.google.com/usage',
-                ];
+                $geminiLive = cz_format_gemini_live_payload($live);
             } else {
-                $geminiLive = [
-                    'verified_live' => false,
-                    'network_error' => !empty($live['network_error']),
-                    'http_status' => (int)($live['code'] ?? 502),
-                    'error' => (string)($live['error'] ?? 'Verification temporarily unavailable'),
-                    'checked_at' => gmdate('Y-m-d\TH:i:s\Z'),
-                    'aistudio_usage_url' => 'https://aistudio.google.com/usage',
-                ];
+                $geminiLive = cz_format_gemini_live_payload($live);
             }
         }
 
@@ -234,7 +243,7 @@ try {
             cz_json_out(200, ['success' => true, 'removed' => true, 'user' => cz_sanitize_user($stmt->fetch())]);
         }
 
-        $check = cz_verify_gemini_key_live($apiKey);
+        $check = cz_verify_gemini_key_live($apiKey, true, true);
         if (!$check['valid']) {
             cz_json_out(400, [
                 'success' => false,
@@ -242,23 +251,15 @@ try {
             ]);
         }
 
-        $upd = $pdo->prepare("UPDATE users SET gemini_api_key = ?, gemini_key_valid = 1, last_quota_status = 'ready', updated_at = ? WHERE email = ?");
-        $upd->execute([$apiKey, $now, $email]);
+        $nextStatus = !empty($check['rate_limited']) ? 'rate_limited' : 'ready';
+        $upd = $pdo->prepare("UPDATE users SET gemini_api_key = ?, gemini_key_valid = 1, last_quota_status = ?, updated_at = ? WHERE email = ?");
+        $upd->execute([$apiKey, $nextStatus, $now, $email]);
         $stmt->execute([$email]);
         cz_json_out(200, [
             'success' => true,
             'verified' => true,
             'model_count' => (int)($check['model_count'] ?? 0),
-            'gemini_live' => [
-                'verified_live' => true,
-                'http_status' => (int)($check['code'] ?? 200),
-                'checked_at' => (string)($check['checked_at'] ?? gmdate('Y-m-d\TH:i:s\Z')),
-                'models_count' => (int)($check['model_count'] ?? 0),
-                'gemini_models_count' => (int)($check['gemini_models_count'] ?? 0),
-                'active_models_sample' => $check['active_models_sample'] ?? [],
-                'rate_limit_headers' => $check['rate_limit_headers'] ?? [],
-                'aistudio_usage_url' => 'https://aistudio.google.com/usage',
-            ],
+            'gemini_live' => cz_format_gemini_live_payload($check),
             'user' => cz_sanitize_user($stmt->fetch()),
         ]);
     }

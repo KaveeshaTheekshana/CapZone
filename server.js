@@ -478,7 +478,8 @@ const ALLOWED_DOMAINS = [
     'capzone-e601c.web.app',
     'capzone-e601c.firebaseapp.com',
     '10.0.0.28',
-    '172.236.134.207'
+    '172.236.134.207',
+    '172.236.131.206'
 ];
 
 // Active Client Sessions for Dynamic Integrity Handshake (token -> { ip, expiresAt })

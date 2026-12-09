@@ -166,7 +166,114 @@ function cz_sanitize_user(array $row): array {
     ];
 }
 
-function cz_verify_gemini_key_live(string $apiKey): array {
+function cz_probe_gemini_generation_live(string $cleanKey, string $targetModel, bool $forceProbe = false): array {
+    $cacheFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'cz_gemini_probe_' . hash('sha256', $cleanKey . '|' . $targetModel) . '.json';
+    if (!$forceProbe && is_file($cacheFile)) {
+        $age = time() - (int)@filemtime($cacheFile);
+        if ($age >= 0 && $age <= 120) {
+            $cached = json_decode((string)@file_get_contents($cacheFile), true);
+            if (is_array($cached) && isset($cached['checked_at'])) {
+                $cached['cached'] = true;
+                return $cached;
+            }
+        }
+    }
+
+    $genUrl = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($targetModel) . ':generateContent?key=' . rawurlencode($cleanKey);
+    $payload = json_encode([
+        'contents' => [['parts' => [['text' => 'OK']]]],
+        'generationConfig' => ['maxOutputTokens' => 1, 'temperature' => 0],
+    ]);
+    $genHeaders = [];
+    $ch = curl_init($genUrl);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $payload,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_HEADERFUNCTION => function ($chObj, $headerLine) use (&$genHeaders) {
+            $len = strlen($headerLine);
+            $parts = explode(':', $headerLine, 2);
+            if (count($parts) === 2) {
+                $hName = strtolower(trim($parts[0]));
+                $hVal = trim($parts[1]);
+                if (
+                    strpos($hName, 'ratelimit') !== false
+                    || strpos($hName, 'quota') !== false
+                    || strpos($hName, 'gemini') !== false
+                    || $hName === 'retry-after'
+                ) {
+                    $genHeaders[$hName] = $hVal;
+                }
+            }
+            return $len;
+        },
+    ]);
+    $resp = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErr = curl_error($ch);
+    curl_close($ch);
+
+    $nowUtc = gmdate('Y-m-d\TH:i:s\Z');
+    if ($resp === false || $httpCode === 0) {
+        return [
+            'probed' => false,
+            'generation_ok' => false,
+            'http_status' => 502,
+            'error' => 'Live probe network error (' . $curlErr . ').',
+            'checked_at' => $nowUtc,
+        ];
+    }
+
+    $dec = json_decode((string)$resp, true);
+    $serviceTier = strtolower(trim((string)($dec['usageMetadata']['serviceTier'] ?? ($genHeaders['x-gemini-service-tier'] ?? ''))));
+    $out = [
+        'probed' => true,
+        'cached' => false,
+        'target_model' => $targetModel,
+        'http_status' => $httpCode,
+        'service_tier' => $serviceTier,
+        'rate_limit_headers' => $genHeaders,
+        'checked_at' => $nowUtc,
+    ];
+
+    if ($httpCode >= 200 && $httpCode < 300 && is_array($dec)) {
+        $out['generation_ok'] = true;
+        $out['rate_limited'] = false;
+        $out['probe_tokens_used'] = (int)($dec['usageMetadata']['totalTokenCount'] ?? 1);
+    } elseif ($httpCode === 429) {
+        $out['generation_ok'] = false;
+        $out['rate_limited'] = true;
+        $out['error'] = (string)($dec['error']['message'] ?? 'Google Gemini quota/rate limit reached (HTTP 429).');
+        if (!empty($dec['error']['details']) && is_array($dec['error']['details'])) {
+            foreach ($dec['error']['details'] as $det) {
+                if (!empty($det['violations']) && is_array($det['violations'])) {
+                    $v = $det['violations'][0] ?? [];
+                    if (!empty($v['quotaMetric'])) $out['quota_metric'] = (string)$v['quotaMetric'];
+                    if (!empty($v['quotaId'])) $out['quota_id'] = (string)$v['quotaId'];
+                    if (isset($v['quotaValue'])) $out['quota_value'] = (string)$v['quotaValue'];
+                }
+                if (!empty($det['retryDelay'])) {
+                    $out['retry_delay'] = (string)$det['retryDelay'];
+                }
+            }
+        }
+        if ($out['service_tier'] === '' && !empty($out['quota_id']) && stripos($out['quota_id'], 'free') !== false) {
+            $out['service_tier'] = 'free';
+        }
+    } else {
+        $out['generation_ok'] = false;
+        $out['rate_limited'] = false;
+        $out['error'] = (string)($dec['error']['message'] ?? ('Generation check HTTP ' . $httpCode));
+    }
+
+    @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    return $out;
+}
+
+function cz_verify_gemini_key_live(string $apiKey, bool $probeLimit = false, bool $forceProbe = false): array {
     $clean = trim($apiKey);
     if (strlen($clean) < 20 || preg_match('/\s/', $clean)) {
         return ['valid' => false, 'revoked' => true, 'code' => 400, 'error' => 'Gemini API Key format is invalid.'];
@@ -184,7 +291,12 @@ function cz_verify_gemini_key_live(string $apiKey): array {
             if (count($parts) === 2) {
                 $hName = strtolower(trim($parts[0]));
                 $hVal = trim($parts[1]);
-                if (strpos($hName, 'ratelimit') !== false || strpos($hName, 'quota') !== false || $hName === 'retry-after') {
+                if (
+                    strpos($hName, 'ratelimit') !== false
+                    || strpos($hName, 'quota') !== false
+                    || strpos($hName, 'gemini') !== false
+                    || $hName === 'retry-after'
+                ) {
                     $respHeaders[$hName] = $hVal;
                 }
             }
@@ -202,24 +314,62 @@ function cz_verify_gemini_key_live(string $apiKey): array {
     $decoded = json_decode((string)$resp, true);
     if ($httpCode >= 200 && $httpCode < 300 && is_array($decoded) && !empty($decoded['models'])) {
         $modelNames = [];
+        $modelMetaMap = [];
         foreach ($decoded['models'] as $m) {
             if (!empty($m['name'])) {
                 $shortName = preg_replace('#^models/#', '', (string)$m['name']);
                 if (strpos($shortName, 'gemini') !== false) {
                     $modelNames[] = $shortName;
+                    $modelMetaMap[$shortName] = [
+                        'display_name' => (string)($m['displayName'] ?? $shortName),
+                        'version' => (string)($m['version'] ?? ''),
+                        'input_token_limit' => (int)($m['inputTokenLimit'] ?? 0),
+                        'output_token_limit' => (int)($m['outputTokenLimit'] ?? 0),
+                    ];
                 }
             }
         }
-        return [
+        $targetModel = 'gemini-3-flash-preview';
+        if (!isset($modelMetaMap[$targetModel])) {
+            $targetModel = isset($modelMetaMap['gemini-2.5-flash']) ? 'gemini-2.5-flash' : ($modelNames[0] ?? 'gemini-3-flash-preview');
+        }
+        $targetMeta = $modelMetaMap[$targetModel] ?? ['display_name' => $targetModel, 'version' => '', 'input_token_limit' => 0, 'output_token_limit' => 0];
+
+        $result = [
             'valid' => true,
             'revoked' => false,
             'code' => $httpCode,
             'model_count' => count($decoded['models']),
             'gemini_models_count' => count($modelNames),
             'active_models_sample' => array_slice($modelNames, 0, 6),
+            'target_model' => $targetModel,
+            'target_model_display' => $targetMeta['display_name'],
+            'input_token_limit' => (int)$targetMeta['input_token_limit'],
+            'output_token_limit' => (int)$targetMeta['output_token_limit'],
             'rate_limit_headers' => $respHeaders,
             'checked_at' => gmdate('Y-m-d\TH:i:s\Z'),
         ];
+
+        if ($probeLimit) {
+            $probe = cz_probe_gemini_generation_live($clean, $targetModel, $forceProbe);
+            $result['probe'] = $probe;
+            if (!empty($probe['service_tier'])) {
+                $result['service_tier'] = $probe['service_tier'];
+            }
+            if (!empty($probe['rate_limit_headers'])) {
+                $result['rate_limit_headers'] = array_merge($respHeaders, $probe['rate_limit_headers']);
+            }
+            $result['generation_ok'] = (bool)($probe['generation_ok'] ?? false);
+            $result['generation_http_status'] = (int)($probe['http_status'] ?? $httpCode);
+            $result['rate_limited'] = (bool)($probe['rate_limited'] ?? false);
+            if (!empty($probe['error'])) $result['generation_error'] = $probe['error'];
+            if (isset($probe['quota_value'])) $result['quota_value'] = $probe['quota_value'];
+            if (!empty($probe['quota_metric'])) $result['quota_metric'] = $probe['quota_metric'];
+            if (!empty($probe['quota_id'])) $result['quota_id'] = $probe['quota_id'];
+            if (!empty($probe['retry_delay'])) $result['retry_delay'] = $probe['retry_delay'];
+            if (!empty($probe['checked_at'])) $result['checked_at'] = $probe['checked_at'];
+        }
+        return $result;
     }
 
     $msg = (string)($decoded['error']['message'] ?? ('Gemini API rejected key (HTTP ' . $httpCode . ').'));

@@ -98,10 +98,10 @@
     };
 
     var _czGetAutoDayPhase = function() {
-      var d = new Date(), hr = d.getHours(), mn = d.getMinutes();
+      var d = new Date(), hr = d.getHours();
       if (hr >= 5 && hr < 12) return 'morning';
-      if (hr >= 12 && (hr < 16 || (hr === 16 && mn < 30))) return 'afternoon';
-      if ((hr === 16 && mn >= 30) || hr === 17 || (hr === 18 && mn < 45)) return 'evening';
+      if (hr >= 12 && hr < 16) return 'afternoon';
+      if (hr >= 16 && hr < 18) return 'evening';
       return 'night';
     };
     try {
@@ -837,7 +837,7 @@
 
         <div class="cz-glass-landing rounded-3xl p-5 sm:p-7 space-y-5">
           <div class="flex flex-wrap items-center justify-center gap-2">
-            <button type="button" data-demo-tab="messenger" onclick="window.selectLandingDemoTab && window.selectLandingDemoTab('messenger')"
+            <button type="button" data-demo-tab="natural" onclick="window.selectLandingDemoTab && window.selectLandingDemoTab('natural')"
               class="cz-demo-tab px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md cursor-pointer transition-all">
               Natural Sinhala
             </button>
@@ -851,7 +851,7 @@
             </button>
           </div>
 
-          <div data-demo-panel="messenger" class="cz-demo-panel grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div data-demo-panel="natural" class="cz-demo-panel grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="p-4 rounded-2xl bg-slate-950/70 border border-white/10 space-y-1.5">
               <div class="text-[10px] font-black uppercase text-slate-400">English Input / Dialogue</div>
               <p class="text-sm font-semibold text-slate-200">"Did you check the latest update? It works smoothly across all devices."</p>
@@ -1330,7 +1330,7 @@
               class="studio-tool-card group rounded-[24px] p-5 bg-gradient-to-br from-sky-100 via-white to-blue-50 border border-blue-200 hover:border-blue-400 cursor-pointer flex flex-col justify-between min-h-[168px]">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-600/15 text-blue-700 border border-blue-300/60 mb-2 inline-block">MESSENGER STYLE</span>
+                  <span class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-600/15 text-blue-700 border border-blue-300/60 mb-2 inline-block">AI TRANSLATOR</span>
                   <h3 class="text-lg sm:text-xl font-black text-slate-900">SRT Translator</h3>
                   <p class="text-xs text-slate-600 mt-1 leading-relaxed line-clamp-2">Translate .SRT into crisp Sinhala (Unicode + FM-Abhaya) or English.</p>
                 </div>
@@ -2761,49 +2761,61 @@
               <p id="profileEmail" class="text-xs sm:text-sm text-sky-100/90 font-medium break-all">creator@gmail.com</p>
               <div class="mt-2.5 flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <span id="profileKeyBadge" class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">Key Required</span>
-                <span id="profileQuotaStatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">Free Tier Healthy</span>
+                <span id="profileQuotaStatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">Checking Tier...</span>
               </div>
             </div>
           </div>
 
-          <button type="button" onclick="window.fetchUserProfile()"
+          <button type="button" onclick="window.fetchUserProfile && window.fetchUserProfile(null, true)"
             class="relative z-10 px-4 py-2 rounded-xl bg-slate-900/55 hover:bg-slate-900/75 border border-white/25 text-xs font-bold text-white cursor-pointer shrink-0 shadow-md">
-            ↻ Check Live Status
+            ↻ Check Live Limit
           </button>
         </div>
 
-        <!-- Live Gemini Web Verification & Usage Stats -->
+        <!-- Live Google Gemini API Limit & Usage Card (In-App Live Probe) -->
         <div class="bg-white border border-blue-100 rounded-[28px] p-5 sm:p-7 shadow-sm space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-base sm:text-lg font-black text-slate-900">Live Gemini Web Status &amp; Usage</h3>
-              <p class="text-xs text-slate-500">ඔබගේ API Key එකේ සජීවී තත්ත්වය Google Gemini වෙතින් පරීක්ෂා කෙරේ</p>
+              <h3 class="text-base sm:text-lg font-black text-slate-900">Google Gemini API Limit &amp; Status</h3>
+              <p class="text-xs text-slate-500">ඔබගේ API Key එකේ සැබෑ Google Tier, Token Limit සහ සජීවී තත්ත්වය මෙතැනින් බලන්න</p>
             </div>
-            <span id="profileFreeRemaining" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-black">Checking Gemini Web...</span>
+            <span id="profileFreeRemaining" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-black">Checking Google API...</span>
           </div>
 
-          <!-- Live Verification Strip + Direct Link to Google AI Studio Usage -->
+          <!-- In-App Live Limit Probe Strip (No External Redirect Needed) -->
           <div class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-blue-50 via-sky-50 to-cyan-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="space-y-0.5 min-w-0">
               <div class="text-xs font-black text-slate-900 flex items-center gap-2 flex-wrap">
-                <span id="profileReqToday" class="text-blue-700">Gemini Web: Checking...</span>
+                <span id="profileReqToday" class="text-blue-700">Google API: Checking Live Limit...</span>
                 <span id="profileQuotaPct" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">Live</span>
               </div>
-              <p id="profileLiveModelsText" class="text-[11px] text-slate-600 truncate">Connecting to Google Gemini to check your active models...</p>
+              <p id="profileLiveModelsText" class="text-[11px] text-slate-600 truncate">Verifying Google Tier, model limits and live generation status...</p>
             </div>
             <div class="flex items-center gap-2 shrink-0 flex-wrap">
-              <button type="button" onclick="window.fetchUserProfile()"
-                class="px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-blue-700 font-bold text-xs cursor-pointer">
-                ↻ Live Check
+              <button type="button" onclick="window.fetchUserProfile && window.fetchUserProfile(null, true)"
+                class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shadow-sm transition-colors cursor-pointer">
+                ↻ Check Google Limit
               </button>
-              <a href="https://aistudio.google.com/usage" target="_blank" rel="noopener"
-                class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shadow-sm transition-colors">
-                Gemini Web Quota &nearr;
-              </a>
             </div>
           </div>
 
-          <!-- Hidden bar preserved safely for styling transitions if used -->
+          <!-- Real Google Tier, Per-Call Limit & Live Quota Status Tiles -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-[11px] font-bold text-slate-500">Google API Tier</div>
+              <div id="profileGoogleTierVal" class="text-sm sm:text-base font-black text-slate-900 mt-0.5">—</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-[11px] font-bold text-slate-500">Model Token Window</div>
+              <div id="profileGoogleTokenVal" class="text-sm sm:text-base font-black text-slate-900 mt-0.5">—</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-[11px] font-bold text-slate-500">Live Generation Quota</div>
+              <div id="profileGoogleQuotaVal" class="text-sm sm:text-base font-black text-slate-900 mt-0.5">—</div>
+            </div>
+          </div>
+
+          <!-- Hidden progress bar shown automatically when a numeric 429 quota ceiling is detected -->
           <div id="profileQuotaBarWrap" class="hidden w-full h-2.5 rounded-full bg-slate-100 border border-slate-200 overflow-hidden">
             <div id="profileQuotaBar" class="h-full rounded-full bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
           </div>
@@ -2828,10 +2840,10 @@
             </div>
           </div>
 
-          <!-- Honest Gemini Web Quota Note -->
+          <!-- Honest In-App Gemini API Limit Note -->
           <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5 leading-relaxed">
-            <div class="font-black text-slate-900">Gemini API Key &amp; සැබෑ Quota තොරතුරු:</div>
-            <p>&bull; ඔබගේ <b>සැබෑ දෛනික Quota සීමාව (RPD / TPM / Billing)</b> Google AI Studio වෙබ් අඩවිය හරහා සජීවීව බැලිය හැක (ඉහත <b>Gemini Web Quota &nearr;</b> බොත්තම ඔබන්න).</p>
+            <div class="font-black text-slate-900">Google Gemini API සජීවී සීමා (Live Limits):</div>
+            <p>&bull; ඔබගේ API Key එකේ <b>Google Service Tier (Free / Standard Billing)</b>, Model Input/Output Token සීමාව සහ සජීවී Generation Limit (200 OK / 429) වෙනත් වෙබ් අඩවියකට නොගොස් මෙහිදීම සෘජුව පරීක්ෂා කෙරේ.</p>
             <p>&bull; ඔබ Google AI Studio වෙතින් API Key එක <b>Delete / Remove</b> කළහොත්, මෙම ගිණුමෙන්ද එය ස්වයංක්‍රීයව ඉවත් වේ.</p>
           </div>
         </div>
@@ -2892,17 +2904,6 @@
           </div>
           <div id="profileProjectsList" class="space-y-2.5">
             <div class="text-center py-4 text-xs text-slate-400 font-medium">Loading saved files...</div>
-          </div>
-        </div>
-
-        <!-- Recent SRT Usage Stats History -->
-        <div class="bg-white border border-blue-100 rounded-[28px] p-5 sm:p-7 shadow-sm space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="text-base sm:text-lg font-black text-slate-900">Recent SRT &amp; Translation Usage Log</h3>
-            <span class="text-[11px] font-bold text-slate-400">Account History</span>
-          </div>
-          <div id="profileJobsList" class="space-y-2.5">
-            <div class="text-center py-6 text-xs text-slate-400 font-medium">Loading your history...</div>
           </div>
         </div>
 
