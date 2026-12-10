@@ -420,6 +420,16 @@
       background-color: #f59e0b !important;
       color: #020617 !important;
     }
+    html[data-cz-daytime="night"] #view-youtube .peer:checked + div {
+      background: linear-gradient(135deg, #ef4444 0%, #e11d48 100%) !important;
+      background-color: #ef4444 !important;
+      border-color: rgba(254, 202, 202, 0.85) !important;
+      color: #ffffff !important;
+      box-shadow: 0 6px 16px -4px rgba(239, 68, 68, 0.55) !important;
+    }
+    html[data-cz-daytime="night"] #view-youtube .peer:checked + div * {
+      color: #ffffff !important;
+    }
     html[data-cz-daytime="night"] :is(#dashboardShell, #projectDetailModal) :is(
       [class*="border-slate-"], [class*="border-blue-1"], [class*="border-blue-2"],
       [class*="border-red-1"], [class*="border-red-2"], [class*="border-pink-"],
