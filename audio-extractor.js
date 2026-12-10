@@ -291,9 +291,11 @@
     const entryStart = stsd.dataOffset + 8;
     if (entryStart + 36 <= stsd.end) {
       codec4cc = fourCC(moovU8, entryStart + 4);
+      const audioVersion = readU16BE(dv, entryStart + 16);
       channels = readU16BE(dv, entryStart + 24) || 2;
       sampleRate = (readU32BE(dv, entryStart + 32) >>> 16) || timescale;
-      const innerStart = entryStart + 36;
+      const versionExtra = audioVersion === 1 ? 16 : (audioVersion === 2 ? 36 : 0);
+      const innerStart = Math.min(stsd.end, entryStart + 36 + versionExtra);
       const innerBoxes = parseBoxesFromBuffer(moovU8, innerStart, stsd.end);
       for (const ib of innerBoxes) {
         if (ib.type === 'esds') {
@@ -446,6 +448,7 @@
   }
 
   async function buildZeroCopyM4aBlob(file, ftyp, moovU8, audioMeta) {
+    if (!audioMeta || !audioMeta.chunks.length || audioMeta.totalAudioBytes < 2000) return null;
     const ftypBuf = ftyp
       ? new Uint8Array(await file.slice(ftyp.offset, ftyp.offset + ftyp.size).arrayBuffer())
       : new Uint8Array([0,0,0,20, 0x66,0x74,0x79,0x70, 0x4d,0x34,0x41,0x20, 0,0,0,0, 0x4d,0x34,0x41,0x20]);
@@ -457,12 +460,17 @@
     const dryMoov = rebuildSingleAudioMoov(moovU8, audioMeta, ftypBuf.length, dummyOffsets);
     const mdatDataStart = ftypBuf.length + dryMoov.length + mdatHdrLen;
 
-    // If any offset >= 4GB and table wasn't co64, abort gracefully (noteCap: 2GB max upload fits in 32-bit cleanly)
     const newOffsets = new Array(audioMeta.chunks.length);
     let cursor = mdatDataStart;
     const mdatSlices = [];
     for (let i = 0; i < audioMeta.chunks.length; i++) {
       const ch = audioMeta.chunks[i];
+      if (!ch || ch.size <= 0 || ch.fileOffset < 0 || (ch.fileOffset + ch.size) > file.size) {
+        return null;
+      }
+      if (!audioMeta.isCo64 && cursor > 0xffffffff) {
+        return null;
+      }
       newOffsets[i] = cursor;
       mdatSlices.push(file.slice(ch.fileOffset, ch.fileOffset + ch.size));
       cursor += ch.size;

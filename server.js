@@ -3169,6 +3169,8 @@ function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLi
                     reject(errObj);
                 } else if (result.srt) {
                     resolve(result);
+                } else if (result.reason === 'no_audio_signal') {
+                    reject(new Error("මෙම වීඩියෝවේ හඬක් (Audio track) හමු නොවීය හෝ සම්පූර්ණයෙන්ම නිහඬයි."));
                 } else {
                     reject(new Error("No subtitle speech detected in this audio file"));
                 }

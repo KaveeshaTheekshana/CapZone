@@ -40,8 +40,8 @@ VAD_FRAME_SAMPLES = int(SAMPLE_RATE * VAD_FRAME_MS / 1000)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_PRIMARY_MODEL = "gemini-3-flash-preview"
-GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
-GEMINI_EXTRA_FALLBACK_MODEL = "gemini-3.1-flash-lite"
+GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite"
+GEMINI_EXTRA_FALLBACK_MODEL = "gemini-2.5-flash"
 GEMINI_LITE_TRANSLATE_BATCH = 100
 
 INDIC_NON_SI_RE = re.compile(r"[\u0900-\u0D7F\u0E00-\u0FFF]")
@@ -193,51 +193,118 @@ def extract_pcm_wav(media_path, out_wav_path, ffmpeg_cmd="ffmpeg", sample_rate=2
     raise RuntimeError(f"Audio extraction failed: {last_err}")
 
 
-def encode_wav_segment(source_path, start_sec, end_sec, out_path=None, ffmpeg_cmd="ffmpeg", wav_pcm_path=None, wav_sample_rate=24000):
-    """Slice exact timeline window directly from decoded PCM WAV in memory -> crisp 24kHz 48kbps MP3 bytes (O(1) seek, zero video decode)."""
+def _get_wav_data_bounds(wav_path):
+    """Locate actual PCM 'data' chunk offset & byte size (handles ffmpeg LIST/INFO headers safely)."""
+    file_size = os.path.getsize(wav_path)
+    if file_size < 12:
+        return 44, 0
+    with open(wav_path, "rb") as wf:
+        hdr = wf.read(min(file_size, 4096))
+    if hdr[:4] != b"RIFF" or hdr[8:12] != b"WAVE":
+        return 44, max(0, file_size - 44)
+    pos = 12
+    while pos + 8 <= len(hdr):
+        chunk_id = hdr[pos:pos + 4]
+        chunk_sz = int.from_bytes(hdr[pos + 4:pos + 8], "little")
+        if chunk_id == b"data":
+            data_off = pos + 8
+            data_sz = min(chunk_sz, max(0, file_size - data_off)) if chunk_sz > 0 else max(0, file_size - data_off)
+            return data_off, data_sz
+        step = 8 + chunk_sz + (chunk_sz & 1)
+        if step <= 8:
+            break
+        pos += step
+    return 44, max(0, file_size - 44)
+
+
+def encode_wav_segment(source_path, start_sec, end_sec, out_path=None, ffmpeg_cmd="ffmpeg", wav_pcm_path=None, wav_sample_rate=24000, boost_audio=False):
+    """Slice exact timeline window directly from decoded PCM WAV in memory -> crisp normalized 24kHz 48kbps MP3 bytes."""
     dur = max(0.3, float(end_sec) - float(start_sec))
     ff = resolve_ffmpeg_candidates(ffmpeg_cmd)[0]
+    af_chain = (
+        "highpass=f=75,dynaudnorm=f=120:g=15:p=0.92:m=30,volume=1.6"
+        if boost_audio
+        else "highpass=f=75,dynaudnorm=f=150:g=15:p=0.9:m=20"
+    )
 
     if wav_pcm_path and os.path.exists(wav_pcm_path):
+        data_off, data_sz = _get_wav_data_bounds(wav_pcm_path)
         start_samp = max(0, int(round(float(start_sec) * wav_sample_rate)))
-        byte_off = 44 + start_samp * 2
-        byte_len = max(1600, int(round(dur * wav_sample_rate)) * 2)
+        byte_off = data_off + start_samp * 2
+        byte_len = min(max(0, (data_off + data_sz) - byte_off), max(1600, int(round(dur * wav_sample_rate)) * 2))
         with open(wav_pcm_path, "rb") as wf:
             wf.seek(byte_off)
-            pcm_bytes = wf.read(byte_len)
+            pcm_bytes = wf.read(byte_len) if byte_len > 0 else b""
         if pcm_bytes:
-            proc = subprocess.run(
-                [ff, "-y", "-f", "s16le", "-ar", str(wav_sample_rate), "-ac", "1", "-i", "pipe:0",
-                 "-af", "highpass=f=70", "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", "pipe:1"],
-                input=pcm_bytes, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90,
-            )
-            if proc.returncode == 0 and len(proc.stdout) >= 100:
-                return proc.stdout, "audio/mp3"
+            for af in (af_chain, "highpass=f=70"):
+                proc = subprocess.run(
+                    [ff, "-y", "-f", "s16le", "-ar", str(wav_sample_rate), "-ac", "1", "-i", "pipe:0",
+                     "-af", af, "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", "pipe:1"],
+                    input=pcm_bytes, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90,
+                )
+                if proc.returncode == 0 and len(proc.stdout) >= 100:
+                    return proc.stdout, "audio/mp3"
 
     # Fallback direct seek if no PCM WAV cache exists
-    proc = subprocess.run(
-        [
-            ff, "-y", "-ss", f"{start_sec:.3f}", "-t", f"{dur:.3f}", "-i", source_path,
-            "-vn", "-ac", "1", "-ar", "24000", "-af", "highpass=f=70",
-            "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", "pipe:1",
-        ],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120,
-    )
-    if proc.returncode != 0 or len(proc.stdout) < 100:
-        raise RuntimeError("Failed encoding audio chunk")
-    return proc.stdout, "audio/mp3"
+    for af in (af_chain, "highpass=f=70"):
+        proc = subprocess.run(
+            [
+                ff, "-y", "-ss", f"{start_sec:.3f}", "-t", f"{dur:.3f}", "-i", source_path,
+                "-vn", "-ac", "1", "-ar", "24000", "-af", af,
+                "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", "pipe:1",
+            ],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120,
+        )
+        if proc.returncode == 0 and len(proc.stdout) >= 100:
+            return proc.stdout, "audio/mp3"
+    raise RuntimeError("Failed encoding audio chunk")
+
+
+def measure_wav_signal_stats(wav_path, wav_sample_rate=24000):
+    """Measure peak amplitude & 90th-percentile 20ms frame RMS on decoded PCM WAV."""
+    import numpy as np
+    if not wav_path or not os.path.exists(wav_path):
+        return {"total_sec": 0.0, "peak_abs": 0.0, "peak90_rms": 0.0, "rms_max": 0.0}
+    data_off, data_sz = _get_wav_data_bounds(wav_path)
+    total_samples = max(0, data_sz // 2)
+    total_sec = total_samples / float(wav_sample_rate)
+    if total_samples <= 0:
+        return {"total_sec": total_sec, "peak_abs": 0.0, "peak90_rms": 0.0, "rms_max": 0.0}
+    frame_samples = max(160, int(round(wav_sample_rate * (VAD_FRAME_MS / 1000.0))))
+    mmap_pcm = np.memmap(wav_path, dtype=np.int16, mode="r", offset=data_off, shape=(total_samples,))
+    n_frames = total_samples // frame_samples
+    if n_frames <= 0:
+        peak_abs = float(np.max(np.abs(mmap_pcm.astype(np.float32))))
+        del mmap_pcm
+        return {"total_sec": total_sec, "peak_abs": peak_abs, "peak90_rms": peak_abs, "rms_max": peak_abs}
+    rms_parts = []
+    peak_abs = 0.0
+    step_frames = 30000
+    for start_f in range(0, n_frames, step_frames):
+        end_f = min(n_frames, start_f + step_frames)
+        blk = mmap_pcm[start_f * frame_samples : end_f * frame_samples].reshape(-1, frame_samples).astype(np.float32)
+        b_peak = float(np.max(np.abs(blk)))
+        if b_peak > peak_abs:
+            peak_abs = b_peak
+        rms_parts.append(np.sqrt(np.mean(blk * blk, axis=1) + 1e-6))
+    del mmap_pcm
+    frame_rms = np.concatenate(rms_parts)
+    nz = frame_rms[frame_rms > 2.0]
+    peak90 = float(np.percentile(nz if len(nz) else frame_rms, 90))
+    rms_max = float(np.max(frame_rms)) if len(frame_rms) else 0.0
+    return {"total_sec": total_sec, "peak_abs": peak_abs, "peak90_rms": peak90, "rms_max": rms_max}
 
 
 def scan_silero_windows(wav_path, max_win_sec=11.0, merge_gap_sec=0.36, wav_sample_rate=24000):
     """
-    Hybrid streaming VAD across full timeline:
-    - <= 10 min clips: Silero ONNX VAD (~1s) for ultra-precise reel boundaries
+    Hybrid streaming VAD across full timeline with auto-gain normalization for distant/soft room speech:
+    - <= 10 min clips: Silero ONNX VAD (gain-normalized + threshold 0.28) + RMS/full-clip rescue on low coverage
     - > 10 min movies: Vectorized NumPy memmap RMS gate (~1.8-2.5s for 2 hours, <20MB RAM)
     """
     import numpy as np
 
-    file_size = os.path.getsize(wav_path)
-    total_samples = max(0, (file_size - 44) // 2)
+    data_off, data_sz = _get_wav_data_bounds(wav_path)
+    total_samples = max(0, data_sz // 2)
     total_sec = total_samples / float(wav_sample_rate)
     if total_sec < 0.25:
         return [], total_sec
@@ -248,14 +315,14 @@ def scan_silero_windows(wav_path, max_win_sec=11.0, merge_gap_sec=0.36, wav_samp
         try:
             from faster_whisper.vad import VadOptions, get_speech_timestamps
             vad_opts = VadOptions(
-                threshold=0.42,
-                min_speech_duration_ms=220,
+                threshold=0.28,
+                min_speech_duration_ms=160,
                 min_silence_duration_ms=340,
-                speech_pad_ms=220,
+                speech_pad_ms=260,
             )
             with open(wav_path, "rb") as f:
-                f.seek(44)
-                arr = np.frombuffer(f.read(), np.int16).astype(np.float32) / 32768.0
+                f.seek(data_off)
+                arr = np.frombuffer(f.read(total_samples * 2), np.int16).astype(np.float32) / 32768.0
             if wav_sample_rate != 16000 and len(arr) > 3:
                 out_len = int(round(len(arr) * (16000.0 / wav_sample_rate)))
                 arr = np.interp(
@@ -263,51 +330,68 @@ def scan_silero_windows(wav_path, max_win_sec=11.0, merge_gap_sec=0.36, wav_samp
                     np.arange(len(arr), dtype=np.float32),
                     arr,
                 ).astype(np.float32)
+            # Auto-normalize soft room-mic audio in-memory so distant speakers are not dropped by Silero VAD
+            arr_peak = float(np.max(np.abs(arr))) if len(arr) else 0.0
+            if 0.002 <= arr_peak < 0.28:
+                gain = min(22.0, 0.70 / arr_peak)
+                arr = np.clip(arr * gain, -1.0, 1.0)
             if len(arr) >= 512:
                 stamps = get_speech_timestamps(arr, vad_opts)
                 for st in stamps:
                     s_t = max(0.0, st["start"] / 16000.0)
                     e_t = min(total_sec, st["end"] / 16000.0)
-                    if (e_t - s_t) >= 0.18:
+                    if (e_t - s_t) >= 0.16:
                         raw_spans.append([s_t, e_t])
             used_silero = True
         except Exception:
             used_silero = False
 
-    if not used_silero or (not raw_spans and total_sec <= 90.0):
+    silero_cov = sum(max(0.0, e - s) for s, e in raw_spans)
+    need_rms_fallback = (
+        not used_silero
+        or not raw_spans
+        or (total_sec <= 120.0 and silero_cov < max(1.2, total_sec * 0.22))
+    )
+    if need_rms_fallback:
         frame_samples = max(160, int(round(wav_sample_rate * (VAD_FRAME_MS / 1000.0))))
-        mmap_pcm = np.memmap(wav_path, dtype=np.int16, mode="r", offset=44, shape=(total_samples,))
+        mmap_pcm = np.memmap(wav_path, dtype=np.int16, mode="r", offset=data_off, shape=(total_samples,))
         n_frames = total_samples // frame_samples
         if n_frames <= 0:
             return [], total_sec
-        usable = n_frames * frame_samples
-        # Compute vectorized 20ms frame RMS in bounded 30,000-frame chunks (low peak RAM even for 3h)
         rms_parts = []
+        peak_abs = 0.0
         step_frames = 30000
         for start_f in range(0, n_frames, step_frames):
             end_f = min(n_frames, start_f + step_frames)
             blk = mmap_pcm[start_f * frame_samples : end_f * frame_samples].reshape(-1, frame_samples).astype(np.float32)
+            b_peak = float(np.max(np.abs(blk)))
+            if b_peak > peak_abs:
+                peak_abs = b_peak
             rms_parts.append(np.sqrt(np.mean(blk * blk, axis=1) + 1e-6))
         del mmap_pcm
         frame_rms = np.concatenate(rms_parts)
-        nz = frame_rms[frame_rms > 5.0]
+        nz = frame_rms[frame_rms > 3.0]
         floor = float(np.percentile(nz if len(nz) else frame_rms, 12))
         peak90 = float(np.percentile(nz if len(nz) else frame_rms, 90))
-        thresh = max(35.0, min(floor * 1.85, peak90 * 0.42)) if peak90 > 40.0 else max(18.0, floor * 1.6)
+        thresh = max(25.0, min(floor * 1.65, peak90 * 0.36)) if peak90 > 30.0 else max(10.0, floor * 1.45)
         active = frame_rms >= thresh
-        # Fast vectorized transition detection
         padded = np.concatenate(([False], active, [False]))
         diffs = np.diff(padded.astype(np.int8))
         starts = np.where(diffs == 1)[0]
         ends = np.where(diffs == -1)[0]
         sec_per_frame = VAD_FRAME_MS / 1000.0
-        raw_spans = []
+        rms_spans = []
         for sf, ef in zip(starts.tolist(), ends.tolist()):
-            sp_s = max(0.0, sf * sec_per_frame - 0.18)
-            sp_e = min(total_sec, ef * sec_per_frame + 0.20)
-            if (sp_e - sp_s) >= 0.18:
-                raw_spans.append([sp_s, sp_e])
-        if not raw_spans and peak90 > 20.0:
+            sp_s = max(0.0, sf * sec_per_frame - 0.20)
+            sp_e = min(total_sec, ef * sec_per_frame + 0.24)
+            if (sp_e - sp_s) >= 0.16:
+                rms_spans.append([sp_s, sp_e])
+        rms_cov = sum(max(0.0, e - s) for s, e in rms_spans)
+        if rms_cov > silero_cov:
+            raw_spans = rms_spans
+        if total_sec <= 65.0 and (not raw_spans or sum(e - s for s, e in raw_spans) < total_sec * 0.35) and (peak_abs >= 60.0 or peak90 >= 8.0):
+            raw_spans = [[0.0, total_sec]]
+        elif not raw_spans and (peak_abs >= 60.0 or peak90 >= 12.0):
             raw_spans = [[0.0, total_sec]]
 
     merged = []
@@ -415,10 +499,10 @@ def _parse_json_lenient(raw_txt):
     return rescued if rescued else None
 
 
-def call_gemini_api(parts, api_key, system_instruction="", max_output_tokens=16384, timeout_sec=75.0, usage_tracker=None):
+def call_gemini_api(parts, api_key, system_instruction="", max_output_tokens=16384, timeout_sec=75.0, usage_tracker=None, thinking_level="low", temperature=0.0):
     """
-    Execute a Gemini API generateContent call with automatic fallback (gemini-3.1-flash-lite -> gemini-3.6-flash),
-    rate-limit retry, zero-thinking latency optimization, and exact token/request tracking.
+    Execute a Gemini API generateContent call with model fallback (gemini-3-flash-preview -> gemini-3.1-flash-lite -> gemini-2.5-flash),
+    Gemini 3 thinkingLevel support, rate-limit retry, and exact token/request tracking.
     """
     if not api_key:
         raise GeminiAuthOrQuotaError("Gemini API Key එක සපයා නැත. කරුණාකර ඔබගේ Profile හි API Key එක add කරන්න.", 400, "missing_key")
@@ -428,23 +512,28 @@ def call_gemini_api(parts, api_key, system_instruction="", max_output_tokens=163
 
     for m_idx, model in enumerate(models_to_try):
         url = f"{GEMINI_API_BASE}/{model}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
-        gen_cfg = {
-            "temperature": 0.0,
-            "maxOutputTokens": max_output_tokens,
-            "responseMimeType": "application/json",
-        }
-        if "2.5" in model or "3" in model:
-            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+        include_thinking = True
 
-        payload = {
-            "contents": [{"role": "user", "parts": parts}],
-            "generationConfig": gen_cfg,
-        }
-        if system_instruction:
-            payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
-
-        body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         for attempt in range(3):
+            gen_cfg = {
+                "temperature": float(temperature),
+                "maxOutputTokens": max_output_tokens,
+                "responseMimeType": "application/json",
+            }
+            if include_thinking:
+                if "3" in model:
+                    gen_cfg["thinkingConfig"] = {"thinkingLevel": thinking_level or "low"}
+                elif "2.5" in model:
+                    gen_cfg["thinkingConfig"] = {"thinkingBudget": 0 if thinking_level in ("minimal", "low") else 256}
+
+            payload = {
+                "contents": [{"role": "user", "parts": parts}],
+                "generationConfig": gen_cfg,
+            }
+            if system_instruction:
+                payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+
+            body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             if usage_tracker is not None:
                 wait_for = float(usage_tracker.get("cooldown_until", 0.0) or 0.0) - time.time()
                 if wait_for > 0:
@@ -463,7 +552,9 @@ def call_gemini_api(parts, api_key, system_instruction="", max_output_tokens=163
                 cands = body.get("candidates") or []
                 if not cands:
                     raise RuntimeError("Empty Gemini candidate response")
-                raw_txt = "".join(p.get("text", "") for p in (cands[0].get("content") or {}).get("parts", []))
+                resp_parts = (cands[0].get("content") or {}).get("parts", [])
+                non_thought = [p.get("text", "") for p in resp_parts if not p.get("thought") and p.get("text")]
+                raw_txt = "".join(non_thought) if non_thought else "".join(p.get("text", "") for p in resp_parts)
                 parsed = _parse_json_lenient(raw_txt)
                 if parsed is not None:
                     return parsed, model
@@ -473,6 +564,12 @@ def call_gemini_api(parts, api_key, system_instruction="", max_output_tokens=163
                 msg_l = err_body.lower()
                 if he.code in (400, 401, 403) and ("api key" in msg_l or "permission" in msg_l or "unauthenticated" in msg_l):
                     raise GeminiAuthOrQuotaError("ඔබගේ Gemini API Key එක වලංගු නැත හෝ කල් ඉකුත් වී ඇත.", he.code, "invalid_key")
+                if he.code == 400 and include_thinking and ("thinking" in msg_l or "budget" in msg_l or "level" in msg_l):
+                    include_thinking = False
+                    continue
+                if he.code == 404:
+                    last_err = RuntimeError(f"Gemini model {model} unavailable (404)")
+                    break
                 if he.code == 429:
                     last_err = GeminiAuthOrQuotaError(
                         "ඔබගේ Gemini API Free Quota / වේග සීමාව තාවකාලිකව පිරී ඇත. තත්පර කිහිපයකින් නැවත උත්සාහ කරන්න.",
@@ -507,67 +604,113 @@ def _load_urllib_parse():
     return urllib
 
 
-def _transcribe_gemini_chunk(chunk_idx, total_chunks, media_src_path, chunk_wins, target_language, api_key, ffmpeg_cmd, usage_tracker, wav_pcm_path=None):
+def _parse_cue_time(val, default_val=0.0):
+    if val is None or isinstance(val, bool):
+        return float(default_val)
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).strip().lower().rstrip("s").replace(",", ".")
+    if not s:
+        return float(default_val)
+    if ":" in s:
+        parts = s.split(":")
+        try:
+            if len(parts) == 2:
+                return float(parts[0]) * 60.0 + float(parts[1])
+            if len(parts) == 3:
+                return float(parts[0]) * 3600.0 + float(parts[1]) * 60.0 + float(parts[2])
+        except ValueError:
+            return float(default_val)
+    try:
+        return float(s)
+    except ValueError:
+        return float(default_val)
+
+
+def _transcribe_gemini_chunk(chunk_idx, total_chunks, media_src_path, chunk_wins, target_language, api_key, ffmpeg_cmd, usage_tracker, wav_pcm_path=None, boost_audio=False, thinking_level="low", rescue_mode=False):
     _load_urllib_parse()
     c_start = max(0.0, chunk_wins[0][0] - 0.15)
     c_end = chunk_wins[-1][1] + 0.15
     rel_dur = max(0.5, c_end - c_start)
 
     mp3_bytes, mime = encode_wav_segment(
-        media_src_path, c_start, c_end, ffmpeg_cmd=ffmpeg_cmd, wav_pcm_path=wav_pcm_path, wav_sample_rate=24000
+        media_src_path, c_start, c_end, ffmpeg_cmd=ffmpeg_cmd,
+        wav_pcm_path=wav_pcm_path, wav_sample_rate=24000, boost_audio=boost_audio
     )
     b64 = base64.b64encode(mp3_bytes).decode("ascii")
     del mp3_bytes
 
     vad_lines = "\n".join(f"W{i}: {max(0.0, ws - c_start):.2f}->{max(0.1, we - c_start):.2f}" for i, (ws, we) in enumerate(chunk_wins))
     target_is_si = is_sinhala_code(target_language)
+    rescue_note = (
+        "\nIMPORTANT AUDIO RECOVERY NOTE: This clip may have soft, distant phone-mic, or reverberant speech. "
+        "Listen very carefully and transcribe ALL audible spoken dialogue.\n"
+        if rescue_mode else ""
+    )
 
     if target_is_si:
         sys_inst = (
             "You are an elite verbatim Sri Lankan Sinhala & English subtitle transcriber. "
             "Listen with extreme precision to EVERY spoken syllable, consonant, vowel, and English word.\n"
             "CRITICAL ACCURACY RULES:\n"
-            "1. ZERO HALLUCINATION: Transcribe ONLY clearly audible human speech inside the speech windows. "
-            "If a section contains ONLY music, singing without clear dialogue, applause, noise, or silence, DO NOT invent words — return empty cues for that part (or {\"lang\":\"none\",\"cues\":[]}).\n"
+            "1. TRANSCRIBE REAL SPEECH ACCURATELY: Transcribe ALL clearly audible human speech (including soft, distant phone recordings or reading aloud). "
+            "Only return empty cues {\"lang\":\"none\",\"cues\":[]} if there is genuinely NO spoken dialogue at all (pure silence or music only).\n"
             "2. 100% PERFECT SINHALA ORTHOGRAPHY: Use ONLY authentic Sinhala Unicode letters (අ-ෆ) with EXACT පිල්ලම් (ඇලපිල්ල ා, ඇදය ැ/ෑ, ඉස්පිල්ල ි/ී, පාපිල්ල ු/ූ, කොම්බුව ෙ/ේ/ෛ/ො/ෝ, හල් කිරීම ්, රකාරාංශය ්‍ර, යංශය ්‍ය, අනුස්වාරය ං, සංඥක අකුරු ඟ/ඳ/ඬ/ඹ). Verify short/long vowels, ණ/න, ළ/ල, ශ/ෂ/ස (e.g., ඉංග්‍රීසි, විෂයට, ප්‍රශ්න, කොට්ඨාස, සුවිශේෂී, සාමකාමීව). NEVER write garbled phonetic guesses.\n"
             "3. MANDATORY ENGLISH-IN-ENGLISH RULE: Whenever the speaker speaks ANY English word, phrase, brand, subject, or interjection (even with a Sri Lankan accent, e.g., same, Champions, English, right, OK, class, paper, teacher, school, phone, WhatsApp, YouTube, TikTok, Facebook, video, audio, channel, download, upload, quality, link, update, online, software, actually, but, so, part, number), write that English word accurately in plain ENGLISH letters (Latin script, e.g. \"ඒ same Champions\", \"මගේ YouTube channel එක\", \"නැත්තේ නැහැ. right?\") — NEVER transliterate English words into Sinhala script (NEVER write චමින්පස්, සේම්, රයිට්, ඊපැ, වීඩියෝ, පේපර්, ක්ලාස්)!\n"
-            "4. Conversational Tone & Timing: Keep natural everyday spoken Sri Lankan Sinhala and map timestamps strictly inside the speech windows."
+            "4. Conversational Tone & Timing: Keep natural everyday spoken Sri Lankan Sinhala and map timestamps strictly inside the clip timeline."
+            + rescue_note
         )
         prompt = (
-            f"Clip duration: {rel_dur:.2f}s. Verified active speech windows in seconds:\n{vad_lines}\n\n"
+            f"Clip duration: {rel_dur:.2f}s. Detected speech windows in seconds:\n{vad_lines}\n\n"
             "Return ONLY valid JSON object:\n"
             '{"lang":"<detected iso code e.g. si|en|ta|hi|none>","cues":[{"s":float_start,"e":float_end,"t":"verbatim caption"}]}\n'
-            "Split dialogue into concise natural subtitle cues strictly inside those start->end speech windows."
+            "Split ALL spoken dialogue into concise natural subtitle cues with accurate start->end seconds."
         )
     else:
         sys_inst = (
-            "You are an elite verbatim multilingual movie & video subtitler. Listen carefully to every word, "
+            "You are an elite verbatim multilingual movie & video subtitler. Listen carefully to every spoken word "
+            "(even soft, distant, or phone-recorded voices in Sinhala, English, Tamil, Hindi, etc.), "
             "auto-detect spoken language(s), and transcribe or translate accurately into natural conversational English subtitles.\n"
-            "If there is only music or noise with no clear spoken speech, return {\"lang\":\"none\",\"cues\":[]}."
+            "Only return {\"lang\":\"none\",\"cues\":[]} if there is genuinely zero spoken dialogue at all."
+            + rescue_note
         )
         prompt = (
-            f"Clip duration: {rel_dur:.2f}s. Verified active speech windows in seconds:\n{vad_lines}\n\n"
+            f"Clip duration: {rel_dur:.2f}s. Detected speech windows in seconds:\n{vad_lines}\n\n"
             "Return ONLY valid JSON object:\n"
             '{"lang":"<detected iso code>","cues":[{"s":float_start,"e":float_end,"t":"English subtitle"}]}\n'
-            "Follow the active speech windows strictly."
+            "Transcribe/translate all spoken speech accurately into concise cues with start->end seconds."
         )
 
     parts = [{"inlineData": {"mimeType": mime, "data": b64}}, {"text": prompt}]
-    parsed, model_used = call_gemini_api(parts, api_key, system_instruction=sys_inst, max_output_tokens=16384, timeout_sec=85.0, usage_tracker=usage_tracker)
+    parsed, model_used = call_gemini_api(
+        parts, api_key, system_instruction=sys_inst, max_output_tokens=16384,
+        timeout_sec=85.0, usage_tracker=usage_tracker,
+        thinking_level=thinking_level, temperature=(0.1 if rescue_mode else 0.0),
+    )
 
-    raw_cues = parsed.get("cues", []) if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
-    det_lang = str(parsed.get("lang", "") if isinstance(parsed, dict) else "").lower().strip()
+    if isinstance(parsed, dict):
+        raw_cues = parsed.get("cues") or parsed.get("subtitles") or parsed.get("segments") or parsed.get("items") or []
+        if not raw_cues and ("t" in parsed or "text" in parsed):
+            raw_cues = [parsed]
+        det_lang = str(parsed.get("lang", "")).lower().strip()
+    elif isinstance(parsed, list):
+        raw_cues = parsed
+        det_lang = ""
+    else:
+        raw_cues = []
+        det_lang = ""
 
     clean_cues = []
     clean_lang = "Sinhala" if target_is_si else "English"
     for item in raw_cues:
         if not isinstance(item, dict):
             continue
-        txt = sanitize_caption_text(str(item.get("t") or item.get("text") or ""), clean_lang)
+        raw_text = item.get("t") or item.get("text") or item.get("caption") or item.get("subtitle") or item.get("translation") or ""
+        txt = sanitize_caption_text(str(raw_text), clean_lang)
         if not txt:
             continue
-        rs = float(item.get("s") or item.get("start") or 0.0)
-        re_t = float(item.get("e") or item.get("end") or (rs + 1.5))
+        rs = _parse_cue_time(item.get("s") if item.get("s") is not None else (item.get("start") if item.get("start") is not None else item.get("startTime")), 0.0)
+        re_t = _parse_cue_time(item.get("e") if item.get("e") is not None else (item.get("end") if item.get("end") is not None else item.get("endTime")), rs + 1.5)
         rs = max(0.0, min(rel_dur, rs))
         re_t = max(rs + 0.18, min(rel_dur + 0.15, re_t))
         abs_s = round(c_start + rs, 3)
@@ -646,10 +789,21 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
         log_step(f"[STEP] Audio extract from {os.path.basename(media_path)}...")
         extract_pcm_wav(media_path, tmp_wav, ffmpeg_cmd=ffmpeg_cmd, sample_rate=24000)
 
+        sig_stats = measure_wav_signal_stats(tmp_wav, wav_sample_rate=24000)
+        has_audible_signal = (sig_stats["total_sec"] >= 0.30) and (sig_stats["peak_abs"] >= 45.0 or sig_stats["peak90_rms"] >= 5.0)
+        log_step(f"[STEP] Audio signal stats: dur={sig_stats['total_sec']:.2f}s peak={sig_stats['peak_abs']:.0f} rms90={sig_stats['peak90_rms']:.1f}")
+
         windows, total_sec = scan_silero_windows(tmp_wav, max_win_sec=8.0, merge_gap_sec=0.32, wav_sample_rate=24000)
         log_step(f"[STEP] Speech scan found {len(windows)} voice sections across {round(total_sec, 1)}s.")
+        if not windows and total_sec >= 0.30 and total_sec <= 90.0 and has_audible_signal:
+            windows = [[0.0, total_sec]]
+            log_step("[STEP] Speech scan using full short-clip window fallback.")
         if not windows:
-            return {"srt": "", "en_srt": "", "si_srt": "", "words": [], "api_requests_used": 0, "tokens_used": 0}
+            return {
+                "srt": "", "en_srt": "", "si_srt": "", "words": [],
+                "reason": "no_audio_signal" if not has_audible_signal else "no_speech_in_audio",
+                "api_requests_used": 0, "tokens_used": 0,
+            }
 
         chunks = pack_vad_chunks(windows, total_sec)
         total_chunks = len(chunks)
@@ -677,6 +831,27 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
         for idx in range(total_chunks):
             all_cues.extend(results_by_idx.get(idx, []))
 
+        # Boosted Full-Timeline Rescue Pass when Stage 1 produces 0 cues despite non-silent audio
+        if not all_cues and has_audible_signal and total_sec <= 240.0:
+            log_step("[WARN] Stage 1 returned 0 cues; running boosted full-clip speech rescue pass...")
+            rescue_wins = []
+            cur_t = 0.0
+            while cur_t < total_sec - 0.15:
+                nxt_t = min(total_sec, cur_t + 9.5)
+                rescue_wins.append([cur_t, nxt_t])
+                cur_t = nxt_t
+            if rescue_wins:
+                rescue_chunks = pack_vad_chunks(rescue_wins, total_sec)
+                for r_idx, r_cw in enumerate(rescue_chunks):
+                    _, det_lang, r_cues, _ = _transcribe_gemini_chunk(
+                        r_idx, len(rescue_chunks), media_path, r_cw, target_language,
+                        gemini_key, ffmpeg_cmd, usage_tracker, tmp_wav,
+                        boost_audio=True, thinking_level="medium", rescue_mode=True,
+                    )
+                    all_cues.extend(r_cues)
+                    if det_lang:
+                        lang_votes[det_lang] = lang_votes.get(det_lang, 0) + max(1, len(r_cues))
+
         all_cues.sort(key=lambda x: x["start"])
         for i in range(1, len(all_cues)):
             if all_cues[i - 1]["end"] > all_cues[i]["start"]:
@@ -692,6 +867,7 @@ def transcribe_and_align(media_path, target_language="Sinhala", words_limit=1, f
             "si_srt": out_srt if target_is_si else "",
             "en_srt": out_srt if not target_is_si else "",
             "words": words,
+            "reason": "ok" if out_srt else ("no_audio_signal" if not has_audible_signal else "no_speech_in_audio"),
             "detected_language": det_main,
             "api_requests_used": usage_tracker["requests"],
             "tokens_used": usage_tracker["tokens"],
