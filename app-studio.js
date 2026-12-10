@@ -1701,7 +1701,7 @@ window.handleGeminiErrorCode = function(errData) {
               return;
             }
 
-            if (stepsPrefix !== 'fb' && stepsPrefix !== 'tiktok' && stepsPrefix !== 'youtube') {
+            if (stepsPrefix !== 'fb' && stepsPrefix !== 'tiktok' && stepsPrefix !== 'youtube' && stepsPrefix !== 'bg') {
               window.safeSetDisplay(stepsPrefix + 'ResultArea', 'flex');
             }
             window.safeSetDisplay(stepsPrefix + 'ProgressCard', 'none');
@@ -1735,6 +1735,14 @@ window.handleGeminiErrorCode = function(errData) {
               showPopup(friendlyMsg, (stepsPrefix === 'fb' ? 'Facebook' : 'TikTok') + ' Notice', 'warning');
             } else if (stepsPrefix === 'img') {
               showPopup('පසුබිම ඉවත් කිරීමේදී දෝෂයක් ඇති විය. කරුණාකර වෙනත් ඡායාරූපයක් උත්සාහ කරන්න.', 'Notice', 'warning');
+            } else if (stepsPrefix === 'bg') {
+              if (typeof window._bgStopPoll === 'function') window._bgStopPoll();
+              const bgScan = document.getElementById('bgLiveScanOverlay');
+              if (bgScan) bgScan.style.display = 'none';
+              if (!window._bgErrShownFor || window._bgErrShownFor !== clientId) {
+                window._bgErrShownFor = clientId;
+                showPopup(data.message || 'Background removal failed. Please try again with a clear image.', 'Background Remover', 'error');
+              }
             } else {
               showPopup(data.message || 'දෝෂයක් ඇති විය', 'Notice', 'warning');
             }
@@ -4183,16 +4191,13 @@ window.handleGeminiErrorCode = function(errData) {
       if (e) e.stopPropagation();
       const videoRadio = document.getElementById('ytFormatVideo');
       const audioRadio = document.getElementById('ytFormatAudio');
-      const vGroup = document.getElementById('ytVideoQualityGroup');
-      const aGroup = document.getElementById('ytAudioQualityGroup');
       if (format === 'audio') {
         if (audioRadio) audioRadio.checked = true;
-        if (aGroup) aGroup.classList.remove('hidden');
-        if (vGroup) vGroup.classList.add('hidden');
       } else {
         if (videoRadio) videoRadio.checked = true;
-        if (vGroup) vGroup.classList.remove('hidden');
-        if (aGroup) aGroup.classList.add('hidden');
+      }
+      if (typeof window.syncYtFormatQualityVisibility === 'function') {
+        window.syncYtFormatQualityVisibility();
       }
       if (typeof openToolWithIntercept === 'function') openToolWithIntercept('youtubeModal', e);
     };
@@ -4425,84 +4430,184 @@ window.handleGeminiErrorCode = function(errData) {
     // ==========================================
     let _ytProbeTimer = null;
     let _lastProbedYtUrl = '';
+    let _ytDetectedData = null;
+    let _ytProbePromise = null;
+
+    window.syncYtFormatQualityVisibility = function () {
+      const isAudio = !!document.getElementById('ytFormatAudio')?.checked;
+      const placeholderEl = document.getElementById('ytQualityPlaceholder');
+      const vGroup = document.getElementById('ytVideoQualityGroup');
+      const aGroup = document.getElementById('ytAudioQualityGroup');
+      const hasVideo = !!(_ytDetectedData && Array.isArray(_ytDetectedData.qualities) && _ytDetectedData.qualities.length > 0);
+      if (!hasVideo) {
+        if (vGroup) vGroup.classList.add('hidden');
+        if (aGroup) aGroup.classList.add('hidden');
+        if (placeholderEl) placeholderEl.classList.remove('hidden');
+        return;
+      }
+      if (placeholderEl) placeholderEl.classList.add('hidden');
+      if (isAudio) {
+        if (aGroup) aGroup.classList.remove('hidden');
+        if (vGroup) vGroup.classList.add('hidden');
+      } else {
+        if (vGroup) vGroup.classList.remove('hidden');
+        if (aGroup) aGroup.classList.add('hidden');
+      }
+    };
+
+    window.resetYouTubeQualityPicker = function (hintText, placeholderMsg) {
+      _ytDetectedData = null;
+      const hintEl = document.getElementById('ytQualityHint');
+      const placeholderEl = document.getElementById('ytQualityPlaceholder');
+      const vGroup = document.getElementById('ytVideoQualityGroup');
+      const aGroup = document.getElementById('ytAudioQualityGroup');
+      if (vGroup) vGroup.innerHTML = '';
+      if (aGroup) aGroup.innerHTML = '';
+      if (hintEl) hintEl.textContent = hintText || 'Detect video first';
+      if (placeholderEl) {
+        if (placeholderMsg && placeholderMsg.startsWith('<')) placeholderEl.innerHTML = placeholderMsg;
+        else placeholderEl.textContent = placeholderMsg || 'Paste a YouTube link above to load genuine available qualities';
+      }
+      window.syncYtFormatQualityVisibility();
+    };
 
     window.onYouTubeUrlInputChange = function (val) {
       const url = (val || '').trim();
       if (_ytProbeTimer) clearTimeout(_ytProbeTimer);
-      if (!/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([\w-]{11})/i.test(url)) return;
-      _ytProbeTimer = setTimeout(() => {
-        if (url !== _lastProbedYtUrl) window.fetchYouTubeAvailableQualities(url);
-      }, 450);
+      const idMatch = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([\w-]{11})/i);
+      if (!idMatch) {
+        _lastProbedYtUrl = '';
+        window.resetYouTubeQualityPicker('Detect video first', 'Paste a YouTube link above to load genuine available qualities');
+        const metaCard = document.getElementById('ytProbeMetaCard');
+        if (metaCard && !url) metaCard.classList.add('hidden');
+        return;
+      }
+      if (url !== _lastProbedYtUrl) {
+        window.resetYouTubeQualityPicker('Scanning...', 'Detecting available video & audio qualities...');
+        _ytProbeTimer = setTimeout(() => {
+          if (url !== _lastProbedYtUrl) window.fetchYouTubeAvailableQualities(url);
+        }, 350);
+      }
     };
 
     window.fetchYouTubeAvailableQualities = async function (rawUrlArg) {
       const inp = document.getElementById('youtubeUrlInput');
       const url = ((typeof rawUrlArg === 'string' ? rawUrlArg : (inp ? inp.value : '')) || '').trim();
-      if (!url || !/(?:youtube\.com|youtu\.be)/i.test(url)) return;
+      if (!url || !/(?:youtube\.com|youtu\.be)/i.test(url)) return null;
       _lastProbedYtUrl = url;
 
       const metaCard = document.getElementById('ytProbeMetaCard');
       const thumbEl = document.getElementById('ytProbeThumb');
       const titleEl = document.getElementById('ytProbeTitle');
       const statusEl = document.getElementById('ytProbeStatus');
-      const hintEl = document.getElementById('ytQualityHint');
-      const groupEl = document.getElementById('ytVideoQualityGroup');
       const btnEl = document.getElementById('ytCheckQualitiesBtn');
 
       if (metaCard) metaCard.classList.remove('hidden');
-      if (statusEl) statusEl.textContent = 'Checking available resolutions...';
-      if (hintEl) hintEl.textContent = 'Scanning...';
+      if (statusEl) statusEl.textContent = 'Checking genuine resolutions...';
+      window.resetYouTubeQualityPicker('Scanning...', 'Detecting available video & audio qualities...');
       if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Checking...'; }
 
-      try {
-        if (window._capzoneApiProbePromise) { try { await window._capzoneApiProbePromise; } catch (_) {} }
-        const res = await fetch((window.API_BASE_URL || '') + '/api/youtube-formats', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url })
-        });
-        const data = await res.json();
-        if (data && data.success && Array.isArray(data.qualities) && data.qualities.length > 0) {
-          if (thumbEl && data.thumbnail) thumbEl.src = data.thumbnail;
-          if (titleEl && data.title) titleEl.textContent = data.title;
-          if (statusEl) statusEl.textContent = `${data.qualities.length} genuine qualities ready (${data.qualities[0].shortLabel} max)`;
-          if (hintEl) hintEl.textContent = `${data.qualities.length} Real Qualities`;
-          if (groupEl) {
-            groupEl.innerHTML = '';
-            data.qualities.forEach((qObj, idx) => {
-              const lbl = document.createElement('label');
-              lbl.className = 'cursor-pointer';
-              const radio = document.createElement('input');
-              radio.type = 'radio';
-              radio.name = 'ytQuality';
-              radio.value = qObj.quality;
-              radio.className = 'peer sr-only';
-              if (idx === 0) radio.checked = true;
-              const pill = document.createElement('div');
-              pill.className = 'py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs leading-tight';
-              const mainTxt = document.createElement('div');
-              mainTxt.textContent = qObj.shortLabel || qObj.quality;
-              pill.appendChild(mainTxt);
-              if (qObj.sizeMb > 0) {
-                const subTxt = document.createElement('div');
-                subTxt.className = 'text-[9px] opacity-80 font-semibold';
-                subTxt.textContent = `~${qObj.sizeMb}MB`;
-                pill.appendChild(subTxt);
-              }
-              lbl.appendChild(radio);
-              lbl.appendChild(pill);
-              groupEl.appendChild(lbl);
-            });
+      const runPromise = (async () => {
+        try {
+          if (window._capzoneApiProbePromise) { try { await window._capzoneApiProbePromise; } catch (_) {} }
+          const res = await fetch((window.API_BASE_URL || '') + '/api/youtube-formats', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url })
+          });
+          const data = await res.json();
+          if (data && data.success && Array.isArray(data.qualities) && data.qualities.length > 0) {
+            _ytDetectedData = data;
+            if (thumbEl && data.thumbnail) thumbEl.src = data.thumbnail;
+            if (titleEl && data.title) titleEl.textContent = data.title;
+            if (statusEl) statusEl.textContent = `${data.qualities.length} genuine qualities detected (${data.qualities[0].shortLabel} max)`;
+            const hintEl = document.getElementById('ytQualityHint');
+            if (hintEl) hintEl.textContent = `${data.qualities.length} Real Qualities`;
+
+            const vGroup = document.getElementById('ytVideoQualityGroup');
+            if (vGroup) {
+              vGroup.innerHTML = '';
+              data.qualities.forEach((qObj, idx) => {
+                const lbl = document.createElement('label');
+                lbl.className = 'cursor-pointer';
+                const radio = document.createElement('input');
+                radio.type = 'radio';
+                radio.name = 'ytQuality';
+                radio.value = qObj.quality;
+                radio.className = 'peer sr-only';
+                if (idx === 0) radio.checked = true;
+                const pill = document.createElement('div');
+                pill.className = 'py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs leading-tight';
+                const mainTxt = document.createElement('div');
+                mainTxt.textContent = qObj.shortLabel || qObj.quality;
+                pill.appendChild(mainTxt);
+                if (qObj.sizeMb > 0) {
+                  const subTxt = document.createElement('div');
+                  subTxt.className = 'text-[9px] opacity-80 font-semibold';
+                  subTxt.textContent = `~${qObj.sizeMb}MB`;
+                  pill.appendChild(subTxt);
+                }
+                lbl.appendChild(radio);
+                lbl.appendChild(pill);
+                vGroup.appendChild(lbl);
+              });
+            }
+
+            const aGroup = document.getElementById('ytAudioQualityGroup');
+            const audioOpts = (Array.isArray(data.audioOptions) && data.audioOptions.length > 0)
+              ? data.audioOptions
+              : [
+                  { quality: '320k', shortLabel: '320 kbps', label: '320 kbps Ultra MP3' },
+                  { quality: '192k', shortLabel: '192 kbps', label: '192 kbps High MP3' },
+                  { quality: '128k', shortLabel: '128 kbps', label: '128 kbps Standard MP3' }
+                ];
+            if (aGroup) {
+              aGroup.innerHTML = '';
+              audioOpts.forEach((aObj, idx) => {
+                const lbl = document.createElement('label');
+                lbl.className = 'cursor-pointer';
+                const radio = document.createElement('input');
+                radio.type = 'radio';
+                radio.name = 'ytAudioBitrate';
+                radio.value = aObj.quality;
+                radio.className = 'peer sr-only';
+                if (idx === 0) radio.checked = true;
+                const pill = document.createElement('div');
+                pill.className = 'py-2.5 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-xs font-bold text-slate-700 shadow-xs leading-tight';
+                const mainTxt = document.createElement('div');
+                mainTxt.textContent = aObj.shortLabel || aObj.quality;
+                pill.appendChild(mainTxt);
+                if (aObj.subLabel) {
+                  const subTxt = document.createElement('div');
+                  subTxt.className = 'text-[9px] opacity-80 font-semibold';
+                  subTxt.textContent = aObj.subLabel;
+                  pill.appendChild(subTxt);
+                }
+                lbl.appendChild(radio);
+                lbl.appendChild(pill);
+                aGroup.appendChild(lbl);
+              });
+            }
+
+            window.syncYtFormatQualityVisibility();
+            return data;
+          } else {
+            const errTxt = (data && data.error) ? data.error : 'Could not detect video qualities for this link.';
+            if (statusEl) statusEl.textContent = errTxt;
+            window.resetYouTubeQualityPicker('Not detected', '<button type="button" onclick="window.fetchYouTubeAvailableQualities()" class="text-red-600 font-extrabold underline cursor-pointer">Could not detect qualities — Click to Retry</button>');
+            return null;
           }
-        } else {
-          if (statusEl) statusEl.textContent = 'Default HD/4K quality presets ready';
-          if (hintEl) hintEl.textContent = 'All Resolutions';
+        } catch (_) {
+          if (statusEl) statusEl.textContent = 'Connection error while detecting video qualities.';
+          window.resetYouTubeQualityPicker('Retry detection', '<button type="button" onclick="window.fetchYouTubeAvailableQualities()" class="text-red-600 font-extrabold underline cursor-pointer">Quality scan failed — Click to Retry</button>');
+          return null;
+        } finally {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🔍 Check All Qualities'; }
         }
-      } catch (_) {
-        if (statusEl) statusEl.textContent = 'Ready to extract maximum quality';
-      } finally {
-        if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🔍 Check All Qualities'; }
-      }
+      })();
+
+      _ytProbePromise = runPromise;
+      return runPromise;
     };
 
     window.handleYouTubeSubmit = async function (e) {
@@ -4515,11 +4620,20 @@ window.handleGeminiErrorCode = function(errData) {
         return;
       }
 
+      if (_ytProbePromise) { try { await _ytProbePromise; } catch (_) {} }
+      if (!_ytDetectedData || url !== _lastProbedYtUrl) {
+        await window.fetchYouTubeAvailableQualities(url);
+      }
+      if (!_ytDetectedData || !Array.isArray(_ytDetectedData.qualities) || _ytDetectedData.qualities.length === 0) {
+        if (typeof showPopup === 'function') showPopup('මෙම YouTube වීඩියෝවේ පවතින qualities හඳුනා ගැනීමට නොහැකි විය. කරුණාකර link එක පරීක්ෂා කර නැවත උත්සාහ කරන්න.', 'Quality Detection Failed', 'warning');
+        return;
+      }
+
       const formatEl = document.querySelector('input[name="ytFormat"]:checked');
       const format = formatEl ? formatEl.value : 'video';
       const selectedQuality = (format === 'audio')
-        ? (document.querySelector('input[name="ytAudioBitrate"]:checked')?.value || '320k')
-        : (document.querySelector('input[name="ytQuality"]:checked')?.value || '1080p');
+        ? (document.querySelector('input[name="ytAudioBitrate"]:checked')?.value || (_ytDetectedData.audioOptions?.[0]?.quality) || '320k')
+        : (document.querySelector('input[name="ytQuality"]:checked')?.value || _ytDetectedData.qualities[0].quality);
 
       const progressCard = document.getElementById('youtubeProgressCard');
       const resultCard = document.getElementById('youtubeResultCard');
@@ -5350,6 +5464,7 @@ window.handleGeminiErrorCode = function(errData) {
         if (window._bgPollTimer) { clearInterval(window._bgPollTimer); window._bgPollTimer = null; }
         if (es) try { es.close(); } catch(err){}
       };
+      window._bgStopPoll = stopPoll;
 
       try {
         const formData = new FormData();
@@ -5406,7 +5521,10 @@ window.handleGeminiErrorCode = function(errData) {
               if (scanOverlay) scanOverlay.style.display = 'none';
               if (progCard) progCard.style.display = 'none';
               if (btn) btn.disabled = false;
-              if (typeof showPopup === 'function') showPopup(pData.message || 'Background removal failed.', 'Background Remover', 'error');
+              if (!window._bgErrShownFor || window._bgErrShownFor !== clientId) {
+                window._bgErrShownFor = clientId;
+                if (typeof showPopup === 'function') showPopup(pData.message || 'Background removal failed.', 'Background Remover', 'error');
+              }
             } else if (pData && pData.message) {
               const stEl = document.getElementById('bgStatusText');
               if (stEl) stEl.textContent = pData.message;
@@ -5419,7 +5537,10 @@ window.handleGeminiErrorCode = function(errData) {
         if (scanOverlay) scanOverlay.style.display = 'none';
         if (progCard) progCard.style.display = 'none';
         if (btn) btn.disabled = false;
-        if (typeof showPopup === 'function') showPopup(err.message || 'Background removal error', 'Background Remover', 'error');
+        if (!window._bgErrShownFor || window._bgErrShownFor !== clientId) {
+          window._bgErrShownFor = clientId;
+          if (typeof showPopup === 'function') showPopup(err.message || 'Background removal error', 'Background Remover', 'error');
+        }
       }
     };
 

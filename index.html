@@ -336,11 +336,12 @@
       .bg-amber-50, [class*="bg-amber-50/"],
       .bg-red-50, [class*="bg-red-50/"],
       .bg-pink-50, [class*="bg-pink-50/"],
-      [class*="from-slate-50"], [class*="from-blue-50"], [class*="from-sky-50"], [class*="from-sky-100"],
-      [class*="from-emerald-50"], [class*="from-amber-50"], [class*="from-rose-50"],
-      [class*="from-red-50"], [class*="from-pink-50"], [class*="from-indigo-50"],
-      [class*="hover:bg-"][class*="-50"]:hover
-    ):not(.cz-hero-primary-btn):not(.bg-clip-text) {
+      [class~="from-slate-50"], [class~="from-blue-50"], [class~="from-sky-50"], [class~="from-sky-100"],
+      [class~="from-emerald-50"], [class~="from-amber-50"], [class~="from-rose-50"],
+      [class~="from-red-50"], [class~="from-pink-50"], [class~="from-indigo-50"],
+      [class~="hover:bg-sky-50"]:hover, [class~="hover:bg-blue-50"]:hover, [class~="hover:bg-red-50"]:hover,
+      [class*="hover:bg-"][class*="-50/"]:hover
+    ):not(.cz-hero-primary-btn):not(.bg-clip-text):not([class*="from-emerald-600"]):not([class*="from-red-600"]):not([class*="from-blue-600"]):not([class*="from-amber-500"]):not([class*="from-sky-500"]):not([class*="from-pink-600"]):not([class*="from-fuchsia-600"]):not([class*="from-indigo-600"]) {
       background: rgba(11, 25, 56, 0.94) !important;
       background-image: none !important;
       background-color: rgba(11, 25, 56, 0.94) !important;
@@ -1826,14 +1827,14 @@
             <label class="text-xs font-bold text-slate-700">Choose Format</label>
             <div class="grid grid-cols-2 gap-2">
               <label class="cursor-pointer">
-                <input type="radio" name="ytFormat" value="video" checked class="peer sr-only" id="ytFormatVideo" onchange="document.getElementById('ytVideoQualityGroup').classList.remove('hidden'); document.getElementById('ytAudioQualityGroup').classList.add('hidden');" />
+                <input type="radio" name="ytFormat" value="video" checked class="peer sr-only" id="ytFormatVideo" onchange="window.syncYtFormatQualityVisibility && window.syncYtFormatQualityVisibility()" />
                 <div class="p-3 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-50/70 transition-all flex items-center justify-center gap-2 shadow-xs text-xs font-bold text-slate-800">
                   <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                   <span>Video (MP4)</span>
                 </div>
               </label>
               <label class="cursor-pointer">
-                <input type="radio" name="ytFormat" value="audio" class="peer sr-only" id="ytFormatAudio" onchange="document.getElementById('ytAudioQualityGroup').classList.remove('hidden'); document.getElementById('ytVideoQualityGroup').classList.add('hidden');" />
+                <input type="radio" name="ytFormat" value="audio" class="peer sr-only" id="ytFormatAudio" onchange="window.syncYtFormatQualityVisibility && window.syncYtFormatQualityVisibility()" />
                 <div class="p-3 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-50/70 transition-all flex items-center justify-center gap-2 shadow-xs text-xs font-bold text-slate-800">
                   <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
                   <span>Audio (MP3)</span>
@@ -1842,74 +1843,22 @@
             </div>
           </div>
 
-          <!-- Real Quality Options -->
+          <!-- Real Quality Options (Populated strictly after video detection) -->
           <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
             <div class="flex items-center justify-between">
               <label class="text-xs font-bold text-slate-700">Select Available Quality</label>
-              <span id="ytQualityHint" class="text-[10px] font-bold text-red-600">All Resolutions</span>
-            </div>
-            
-            <!-- Video Qualities (Dynamically updated per YouTube URL) -->
-            <div id="ytVideoQualityGroup" class="grid grid-cols-3 gap-2">
-              <label class="cursor-pointer">
-                <input type="radio" name="ytQuality" value="2160p" class="peer sr-only" />
-                <div class="py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs">
-                  4K 2160p
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="ytQuality" value="1440p" class="peer sr-only" />
-                <div class="py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs">
-                  2K 1440p
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="ytQuality" value="1080p" checked class="peer sr-only" />
-                <div class="py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs">
-                  1080p FHD
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="ytQuality" value="720p" class="peer sr-only" />
-                <div class="py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs">
-                  720p HD
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="ytQuality" value="480p" class="peer sr-only" />
-                <div class="py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs">
-                  480p SD
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="ytQuality" value="360p" class="peer sr-only" />
-                <div class="py-2 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-[11px] font-bold text-slate-700 shadow-xs">
-                  360p Fast
-                </div>
-              </label>
+              <span id="ytQualityHint" class="text-[10px] font-bold text-red-600">Detect video first</span>
             </div>
 
-            <!-- Audio Qualities -->
-            <div id="ytAudioQualityGroup" class="hidden grid grid-cols-3 gap-2">
-              <label class="cursor-pointer">
-                <input type="radio" name="ytAudioBitrate" value="320k" checked class="peer sr-only" />
-                <div class="py-2.5 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-xs font-bold text-slate-700 shadow-xs">
-                  320 kbps
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="ytAudioBitrate" value="192k" class="peer sr-only" />
-                <div class="py-2.5 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-xs font-bold text-slate-700 shadow-xs">
-                  192 kbps
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="ytAudioBitrate" value="128k" class="peer sr-only" />
-                <div class="py-2.5 px-1 rounded-xl bg-white border border-slate-200 peer-checked:border-red-500 peer-checked:bg-red-500 peer-checked:text-white transition-all text-center text-xs font-bold text-slate-700 shadow-xs">
-                  128 kbps
-                </div>
-              </label>
+            <div id="ytQualityPlaceholder" class="p-3 rounded-xl bg-white border border-dashed border-slate-300 text-center text-[11px] font-bold text-slate-500">
+              Paste a YouTube link above to load genuine available qualities
             </div>
+
+            <!-- Video Qualities (Dynamically populated per YouTube URL) -->
+            <div id="ytVideoQualityGroup" class="hidden grid grid-cols-3 gap-2"></div>
+
+            <!-- Audio Qualities (Dynamically populated per YouTube URL) -->
+            <div id="ytAudioQualityGroup" class="hidden grid grid-cols-3 gap-2"></div>
 
           </div>
 
@@ -1948,7 +1897,7 @@
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
             <span>Media Ready! Live Browser Preview</span>
           </div>
-          <div class="flex items-center gap-2"><span id="ytResultQualityBadge" class="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 text-[10px] font-black uppercase tracking-wider">1080p HD</span></div>
+          <div class="flex items-center gap-2"><span id="ytResultQualityBadge" class="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 text-[10px] font-black uppercase tracking-wider">Detected Quality</span></div>
         </div>
 
         <!-- In-Browser Video Player Preview -->
@@ -2662,7 +2611,7 @@
 
       <!-- Submit Action Button -->
       <button type="button" id="bgSubmitBtn" onclick="window.handleBgRemoverSubmit(event)"
-        class="w-full py-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm rounded-2xl transition-all shadow-xl shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer active:scale-98">
+        class="w-full py-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm rounded-2xl border border-emerald-400/50 transition-all shadow-xl shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer active:scale-98">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z"/></svg>
         <span>Remove Background</span>
       </button>

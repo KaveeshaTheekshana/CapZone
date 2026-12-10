@@ -1233,27 +1233,30 @@ async function probeYouTubeAvailableFormats(rawUrl) {
         if (useWarp) args.push('--proxy', 'socks5h://127.0.0.1:40000');
         if (clientArgs.length) args.push(...clientArgs);
         args.push(targetUrl);
-        require('child_process').execFile(ytDlpCmd, args, { timeout: 22000, maxBuffer: 1024 * 1024 * 10 }, (err, stdout) => {
+        require('child_process').execFile(ytDlpCmd, args, { timeout: 6000, maxBuffer: 1024 * 1024 * 10 }, (err, stdout) => {
             if (err || !stdout) return resolve(null);
             try { resolve(JSON.parse(stdout.trim().split('\n').pop())); } catch (_) { resolve(null); }
         });
     });
 
-    let info = null;
-    const [dumpRes, ytsRes] = await Promise.allSettled([
+    // Probe fast engines in parallel so quality detection finishes in ~1.5-6s instead of 30s+
+    const [dumpRes, ytsRes, clpRes] = await Promise.allSettled([
         runDumpJson(warpUp),
-        httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 10000)
+        httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 6500),
+        httpJsonRequest('https://www.clipto.com/api/youtube', 'POST', { url: targetUrl }, { 'Origin': 'https://www.clipto.com', 'Referer': 'https://www.clipto.com/' }, 6500)
     ]);
-    if (dumpRes.status === 'fulfilled' && dumpRes.value) {
-        info = dumpRes.value;
-    }
-    const ytsFast = (ytsRes.status === 'fulfilled') ? ytsRes.value : null;
 
-    let title = (info && info.title) || '';
-    let author = (info && (info.uploader || info.channel)) || '';
-    let thumbnail = (info && info.thumbnail) || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-    let duration = (info && Number(info.duration)) || 0;
+    const info = (dumpRes.status === 'fulfilled' && dumpRes.value) ? dumpRes.value : null;
+    const ytsFast = (ytsRes.status === 'fulfilled' && ytsRes.value) ? ytsRes.value : null;
+    const clpFast = (clpRes.status === 'fulfilled' && clpRes.value) ? clpRes.value : null;
+
+    let title = (info && info.title) || (clpFast && clpFast.title) || (ytsFast && ytsFast.title) || '';
+    let author = (info && (info.uploader || info.channel)) || (clpFast && clpFast.author) || (ytsFast && ytsFast.channel) || '';
+    let thumbnail = (info && info.thumbnail) || (clpFast && clpFast.thumbnail) || (ytsFast && ytsFast.thumbnail) || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    let duration = (info && Number(info.duration)) || (clpFast && Number(clpFast.duration)) || (ytsFast && Number(ytsFast.durationSeconds)) || 0;
+    const stdBuckets = [2160, 1440, 1080, 720, 480, 360, 240, 144];
     const byHeight = new Map();
+    let detectedAudioKbps = 0;
 
     if (info && Array.isArray(info.formats)) {
         let bestAudioBytes = 0;
@@ -1261,14 +1264,14 @@ async function probeYouTubeAvailableFormats(rawUrl) {
             if (f && (!f.vcodec || f.vcodec === 'none') && f.acodec && f.acodec !== 'none') {
                 const ab = Number(f.filesize || f.filesize_approx || 0);
                 if (ab > bestAudioBytes) bestAudioBytes = ab;
+                const abr = Number(f.abr || f.tbr || 0);
+                if (abr > detectedAudioKbps) detectedAudioKbps = Math.round(abr);
             }
         }
-        const stdBuckets = [2160, 1440, 1080, 720, 480, 360, 240, 144];
         for (const f of info.formats) {
             if (!f || !f.vcodec || f.vcodec === 'none') continue;
             const rawH = Number(f.height || 0);
             const rawW = Number(f.width || 0);
-            const effH = Math.max(rawH, Math.min(rawW, rawH)); // handle shorts vertical videos by shortest edge or height bucket
             const hVal = rawH >= rawW ? (rawW >= 1080 ? 1080 : rawW >= 720 ? 720 : rawW >= 480 ? 480 : rawW >= 360 ? 360 : rawH) : rawH;
             const snapped = stdBuckets.find(b => Math.abs(b - hVal) <= 45) || (hVal >= 144 ? hVal : 0);
             if (!snapped) continue;
@@ -1281,28 +1284,48 @@ async function probeYouTubeAvailableFormats(rawUrl) {
         }
     }
 
-    // Tier 2 format probe: ytsdownloader.com /api/resolve (real downloadable heights)
-    if (byHeight.size === 0 || (ytsFast && Array.isArray(ytsFast.formats))) {
-        try {
-            const yts = ytsFast || await httpJsonRequest('https://ytsdownloader.com/api/resolve', 'POST', { url: targetUrl }, { 'Origin': 'https://ytsdownloader.com', 'Referer': 'https://ytsdownloader.com/' }, 10000);
-            if (yts && Array.isArray(yts.formats)) {
-                if (yts.title && !title) title = String(yts.title).trim();
-                if (yts.channel && !author) author = String(yts.channel).trim();
-                if (yts.thumbnail && (!info || !info.thumbnail)) thumbnail = yts.thumbnail;
-                if (yts.durationSeconds && !duration) duration = Number(yts.durationSeconds);
-                if (byHeight.size === 0) {
-                    for (const fm of yts.formats) {
-                        const fh = Number(fm && fm.height) || parseInt(String(fm && (fm.quality || fm.formatId) || '').replace(/[^\d]/g, ''), 10) || 0;
-                        if (fh >= 144) {
-                            byHeight.set(fh, { quality: `${fh}p`, height: fh, fps: 0, sizeBytes: 0, formatId: fm.formatId || `${fh}p` });
-                        }
-                    }
+    // Parse genuine resolutions + file sizes from Clipto if yt-dlp returned nothing (e.g. datacenter bot check)
+    if (clpFast && Array.isArray(clpFast.medias)) {
+        let clpAudioBytes = 0;
+        for (const m of clpFast.medias) {
+            if (m && m.type === 'audio') {
+                const cl = Number(m.contentLength || 0);
+                if (cl > clpAudioBytes) clpAudioBytes = cl;
+                const kbpsMatch = String(m.quality || '').match(/(\d+)/);
+                const br = kbpsMatch ? parseInt(kbpsMatch[1], 10) : Math.round(Number(m.bitrate || 0) / 1000);
+                if (br > detectedAudioKbps && br <= 512) detectedAudioKbps = br;
+            }
+        }
+        if (byHeight.size === 0) {
+            for (const m of clpFast.medias) {
+                if (!m || m.type === 'audio') continue;
+                const rawH = Number(m.height || 0) || parseInt(String(m.quality || '').replace(/[^\d]/g, ''), 10) || 0;
+                const rawW = Number(m.width || 0);
+                const hVal = (rawW > 0 && rawH >= rawW) ? (rawW >= 1080 ? 1080 : rawW >= 720 ? 720 : rawW >= 480 ? 480 : rawW >= 360 ? 360 : rawH) : rawH;
+                const snapped = stdBuckets.find(b => Math.abs(b - hVal) <= 45) || (hVal >= 144 ? hVal : 0);
+                if (!snapped) continue;
+                const fps = Number(m.fps || 0);
+                const rawLen = Number(m.contentLength || 0);
+                const sz = rawLen > 0 ? (rawLen + (m.is_audio ? 0 : clpAudioBytes)) : 0;
+                const prev = byHeight.get(snapped);
+                if (!prev || fps > prev.fps || sz > prev.sizeBytes) {
+                    byHeight.set(snapped, { quality: `${snapped}p`, height: snapped, fps, sizeBytes: sz });
                 }
             }
-        } catch (_) { }
+        }
     }
 
-    // Fallback pytubefix / Clipto format probe if still empty
+    // Merge real downloadable resolutions from ytsdownloader.com if still empty
+    if (byHeight.size === 0 && ytsFast && Array.isArray(ytsFast.formats)) {
+        for (const fm of ytsFast.formats) {
+            const fh = Number(fm && fm.height) || parseInt(String(fm && (fm.quality || fm.formatId) || '').replace(/[^\d]/g, ''), 10) || 0;
+            if (fh >= 144) {
+                byHeight.set(fh, { quality: `${fh}p`, height: fh, fps: 0, sizeBytes: 0, formatId: fm.formatId || `${fh}p` });
+            }
+        }
+    }
+
+    // Fallback pytubefix probe ONLY if all parallel sources returned zero resolutions
     if (byHeight.size === 0) {
         try {
             const pyCmd = (typeof getPythonCommand === 'function') ? getPythonCommand() : (os.platform() === 'win32' ? 'python' : 'python3');
@@ -1328,7 +1351,7 @@ for s in yt.streams:
             seen[h] = {'quality': f'{h}p', 'height': h, 'fps': fps, 'sizeBytes': sz}
 print(json.dumps({'title': yt.title or '', 'author': yt.author or '', 'duration': int(yt.length or 0), 'thumb': yt.thumbnail_url or '', 'items': list(seen.values())}))
 `;
-            const pr = require('child_process').spawnSync(pyCmd, ['-c', pyProbe, targetUrl], { encoding: 'utf8', timeout: 14000, windowsHide: true });
+            const pr = require('child_process').spawnSync(pyCmd, ['-c', pyProbe, targetUrl], { encoding: 'utf8', timeout: 8000, windowsHide: true });
             if (pr.status === 0 && pr.stdout) {
                 const pd = JSON.parse(pr.stdout.trim().split('\n').pop());
                 if (pd.title && !title) title = pd.title;
@@ -1342,37 +1365,17 @@ print(json.dumps({'title': yt.title or '', 'author': yt.author or '', 'duration'
         } catch (_) { }
     }
 
-    if (byHeight.size === 0) {
-        try {
-            const clp = await httpJsonRequest('https://www.clipto.com/api/youtube', 'POST', { url: targetUrl }, { 'Origin': 'https://www.clipto.com', 'Referer': 'https://www.clipto.com/' }, 9000);
-            if (clp && Array.isArray(clp.medias)) {
-                if (clp.title && !title) title = String(clp.title).trim();
-                for (const m of clp.medias) {
-                    const mh = Number(m && m.height) || parseInt(String(m && m.quality || '').replace(/[^\d]/g, ''), 10) || 0;
-                    if (m && m.type === 'video' && mh >= 144) {
-                        const prev = byHeight.get(mh);
-                        const fps = Number(m.fps || 0);
-                        const sz = Number(m.contentLength || 0);
-                        if (!prev || fps > prev.fps || sz > prev.sizeBytes) {
-                            byHeight.set(mh, { quality: `${mh}p`, height: mh, fps, sizeBytes: sz });
-                        }
-                    }
-                }
-            }
-        } catch (_) { }
-    }
-
     // Final metadata enrichment via YouTube oEmbed if needed
     if (!title || !author) {
         try {
-            const oe = await httpJsonRequest(`https://www.youtube.com/oembed?url=${encodeURIComponent(targetUrl)}&format=json`, 'GET', null, {}, 6000);
+            const oe = await httpJsonRequest(`https://www.youtube.com/oembed?url=${encodeURIComponent(targetUrl)}&format=json`, 'GET', null, {}, 5000);
             if (oe && oe.title && !title) title = oe.title;
             if (oe && oe.author_name && !author) author = oe.author_name;
             if (oe && oe.thumbnail_url) thumbnail = oe.thumbnail_url;
         } catch (_) { }
     }
 
-    let qualities = Array.from(byHeight.values())
+    const qualities = Array.from(byHeight.values())
         .sort((a, b) => b.height - a.height)
         .map(it => ({
             quality: it.quality,
@@ -1384,13 +1387,19 @@ print(json.dumps({'title': yt.title or '', 'author': yt.author or '', 'duration'
         }));
 
     if (qualities.length === 0) {
-        qualities = [2160, 1440, 1080, 720, 480, 360].map(h => ({
-            quality: `${h}p`, height: h, fps: 0, sizeMb: 0,
-            label: formatResolutionLabel(h, 0, 0),
-            shortLabel: h === 2160 ? '4K 2160p' : (h === 1440 ? '2K 1440p' : (h === 1080 ? '1080p FHD' : (h === 720 ? '720p HD' : `${h}p`)))
-        }));
+        return {
+            success: false,
+            videoId,
+            title: title || `YouTube Video (${videoId})`,
+            author,
+            thumbnail,
+            duration,
+            qualities: [],
+            error: 'Could not detect available resolutions for this video right now. Please try again.'
+        };
     }
 
+    const srcTag = detectedAudioKbps > 0 ? `Source ~${detectedAudioKbps}k` : 'HQ MP3';
     return {
         success: true,
         videoId,
@@ -1400,9 +1409,9 @@ print(json.dumps({'title': yt.title or '', 'author': yt.author or '', 'duration'
         duration,
         qualities,
         audioOptions: [
-            { quality: '320k', label: '320 kbps Ultra MP3' },
-            { quality: '192k', label: '192 kbps High MP3' },
-            { quality: '128k', label: '128 kbps Standard MP3' }
+            { quality: '320k', shortLabel: '320 kbps', subLabel: srcTag, label: '320 kbps Ultra MP3' },
+            { quality: '192k', shortLabel: '192 kbps', subLabel: 'Balanced', label: '192 kbps High MP3' },
+            { quality: '128k', shortLabel: '128 kbps', subLabel: 'Compact', label: '128 kbps Standard MP3' }
         ]
     };
 }
@@ -3711,11 +3720,35 @@ else:
                     }
                 } else {
                     const vids = clipto.medias.filter(m => m && m.url && m.videoAvailable !== false && (m.type === 'video' || !m.type))
-                        .sort((a, b) => (parseInt(String(b.quality || '').replace(/[^\d]/g, ''), 10) || 0) - (parseInt(String(a.quality || '').replace(/[^\d]/g, ''), 10) || 0));
-                    const picked = vids.find(v => (parseInt(String(v.quality || '').replace(/[^\d]/g, ''), 10) || 0) <= hTarget) || vids[0];
+                        .sort((a, b) => {
+                            const hDiff = (Number(b.height || 0) || parseInt(String(b.quality || '').replace(/[^\d]/g, ''), 10) || 0)
+                                - (Number(a.height || 0) || parseInt(String(a.quality || '').replace(/[^\d]/g, ''), 10) || 0);
+                            if (hDiff !== 0) return hDiff;
+                            const aMp4 = (a.ext === 'mp4' || a.extension === 'mp4') ? 1 : 0;
+                            const bMp4 = (b.ext === 'mp4' || b.extension === 'mp4') ? 1 : 0;
+                            return bMp4 - aMp4;
+                        });
+                    const picked = vids.find(v => (Number(v.height || 0) || parseInt(String(v.quality || '').replace(/[^\d]/g, ''), 10) || 0) <= hTarget) || vids[0];
                     if (picked && picked.url) {
                         const outV = path.join(uploadDir, `social_${timestamp}_clip.mp4`);
-                        await saveExternalToFile(picked.url, outV);
+                        const needsSeparateAudio = !picked.is_audio && picked.audioAvailable !== true && Number(picked.itag) !== 18 && Number(picked.itag) !== 22;
+                        const bestAud = needsSeparateAudio
+                            ? (clipto.medias.find(m => m && m.type === 'audio' && m.url && (m.ext === 'm4a' || m.extension === 'm4a')) || clipto.medias.find(m => m && m.type === 'audio' && m.url))
+                            : null;
+                        if (needsSeparateAudio && bestAud && bestAud.url) {
+                            const isWebm = String(picked.ext || picked.extension || '').toLowerCase() === 'webm';
+                            const vTmp = path.join(uploadDir, `yt_clip_v_${timestamp}.${isWebm ? 'webm' : 'mp4'}`);
+                            const aTmp = path.join(uploadDir, `yt_clip_a_${timestamp}.dat`);
+                            await Promise.all([saveExternalToFile(picked.url, vTmp), saveExternalToFile(bestAud.url, aTmp)]);
+                            const vCodecArgs = isWebm ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy'];
+                            await new Promise((rOk, rErr) => {
+                                require('child_process').spawn(ffBin, ['-y', '-i', vTmp, '-i', aTmp, ...vCodecArgs, '-c:a', 'aac', '-movflags', '+faststart', '-shortest', outV], { windowsHide: true })
+                                    .on('close', c => c === 0 && fs.existsSync(outV) ? rOk() : rErr(new Error('Mux failed')));
+                            });
+                            try { fs.unlinkSync(vTmp); fs.unlinkSync(aTmp); } catch (_) { }
+                        } else {
+                            await saveExternalToFile(picked.url, outV);
+                        }
                         return { filePath: outV, fileName: path.basename(outV), downloadUrl: `/uploads/${path.basename(outV)}`, title: cTitle };
                     }
                 }
@@ -7431,16 +7464,26 @@ const server = http.createServer(async (req, res) => {
                 stderrData += text;
             });
 
-            child.on('close', (code) => {
+            child.on('error', (spawnErr) => {
+                if (clientId) activeImageTasks.delete(clientId);
+                try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch (e) { }
+                if (clientId) sendProgress(clientId, `Background removal engine failed to start: ${spawnErr.message}`, 'error');
+            });
+
+            child.on('close', (code, signal) => {
                 if (clientId) activeImageTasks.delete(clientId);
                 // Immediately delete original input image from VPS disk to save storage
                 try { if (file && file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch (e) { }
                 let resultMatch = stdoutData.match(/RESULT:(.*)/);
                 let result = resultMatch ? resultMatch[1].trim() : '';
 
-                if (code !== 0 || !result || result.startsWith('Error')) {
+                if (code !== 0 || signal || !result || result.startsWith('Error')) {
                     try { if (outputPath && fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch (e) { }
-                    if (clientId) sendProgress(clientId, `Error: ${result || stderrData}`, 'error');
+                    const cleanErr = (signal === 'SIGKILL' || code === 137)
+                        ? 'Server memory limit reached during cutout. Please try again or use a slightly smaller image.'
+                        : (result || stderrData.trim() || `Background removal failed (exit ${code || signal || 'unknown'})`);
+                    console.error('[Background Remover Failed]:', cleanErr);
+                    if (clientId) sendProgress(clientId, cleanErr.startsWith('Error:') ? cleanErr : `Error: ${cleanErr}`, 'error');
                 } else {
                     const origBgName = (file && (file.originalname || file.originalFilename || file.filename)) || 'cutout.png';
                     const outDownloadName = ensureCapZoneDomainFileName(origBgName.replace(/\.[^/.]+$/, '') + '_NoBg.png', '.png');
