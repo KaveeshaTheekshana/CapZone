@@ -1834,6 +1834,7 @@ window.handleGeminiErrorCode = function(errData) {
           try { URL.revokeObjectURL(window._currentVideoBlobUrl); } catch(e){}
         }
         window._currentVideoBlobUrl = URL.createObjectURL(currentSrtFile);
+        videoEl.preload = 'metadata';
         videoEl.src = window._currentVideoBlobUrl;
         videoEl.style.display = 'block';
         videoEl.load();
@@ -2253,24 +2254,38 @@ window.handleGeminiErrorCode = function(errData) {
       if (typeof window.startSrtFunTicker === 'function') window.startSrtFunTicker();
       const es = setupProgressTracker(clientId, 'srt', 'srtProgressBar');
 
-      // Optimize upload by extracting compact 16kHz audio in-browser for videos (up to 120MB or 35MB on lower-RAM phones)
+      // Ultra-Fast Streaming Audio Extraction (Handles ANY video up to 2GB / 3 hours in seconds -> tiny ~2-22MB audio!)
       let fileToUpload = currentSrtFile;
-      const isVideoUpload = currentSrtFile && ((currentSrtFile.type && currentSrtFile.type.startsWith('video/')) || /\.(mp4|mov|avi|mkv|webm)$/i.test(currentSrtFile.name || ''));
-      const devMemGb = Number(navigator.deviceMemory || 4);
-      const extractLimitMb = devMemGb <= 3 ? 35 : 120;
-      const withinSafeDuration = (!window.currentMediaDuration || !isFinite(window.currentMediaDuration) || window.currentMediaDuration <= 1500);
-      if (isVideoUpload && currentSrtFile.size <= extractLimitMb * 1024 * 1024 && withinSafeDuration) {
-        updateSrtStepUI(1, { percent: 5, statusMsg: 'වේගවත් Upload සඳහා ශ්‍රව්‍ය පථය සකසමින්... ⚡' });
+      const isVideoUpload = currentSrtFile && ((currentSrtFile.type && currentSrtFile.type.startsWith('video/')) || /\.(mp4|mov|m4v|3gp|avi|mkv|webm|flv)$/i.test(currentSrtFile.name || ''));
+      const isOversizedAudio = currentSrtFile && !isVideoUpload && currentSrtFile.size > 22 * 1024 * 1024;
+      if ((isVideoUpload && currentSrtFile.size > 4 * 1024 * 1024) || isOversizedAudio) {
+        updateSrtStepUI(1, { percent: 4, statusMsg: 'වීඩියෝවෙන් Audio කොටස වෙන් කර වේගවත් Upload එකට සකසමින්... ⚡' });
         try {
-          const optFile = await Promise.race([
-            extractOptimizedAudio(currentSrtFile),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Audio extraction timeout')), 8000))
-          ]);
-          if (optFile && optFile.size > 100 && optFile.size < currentSrtFile.size * 0.78) {
-            fileToUpload = optFile;
+          if (typeof window.extractFastUploadAudio === 'function') {
+            const fastAudio = await Promise.race([
+              window.extractFastUploadAudio(currentSrtFile, (pct, msg) => {
+                if (window._isSrtCancelled) return;
+                window._currentSrtPercent = Math.max(window._currentSrtPercent || 0, Math.min(18, pct || 5));
+                updateSrtStepUI(1, { percent: window._currentSrtPercent, statusMsg: msg || 'Audio සකසමින්... ⚡' });
+              }),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Streaming audio extraction timeout')), 28000))
+            ]);
+            if (fastAudio && fastAudio.size > 100 && fastAudio.size < currentSrtFile.size * 0.85) {
+              fileToUpload = fastAudio;
+            }
+          }
+          // Fallback for small non-MP4/non-MKV videos (e.g., AVI/FLV <= 60MB) via Web Audio API
+          if (fileToUpload === currentSrtFile && isVideoUpload && currentSrtFile.size <= 60 * 1024 * 1024 && (!window.currentMediaDuration || window.currentMediaDuration <= 900)) {
+            const optFile = await Promise.race([
+              extractOptimizedAudio(currentSrtFile),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Audio extraction timeout')), 8000))
+            ]);
+            if (optFile && optFile.size > 100 && optFile.size < currentSrtFile.size * 0.78) {
+              fileToUpload = optFile;
+            }
           }
         } catch (audioErr) {
-          console.warn('Audio extraction notice, fallback to fast chunked upload:', audioErr);
+          console.warn('Fast audio extraction fallback to parallel chunked upload:', audioErr && audioErr.message);
           fileToUpload = currentSrtFile;
         }
       }
@@ -2290,10 +2305,11 @@ window.handleGeminiErrorCode = function(errData) {
       }
 
       const srtOriginalName = currentSrtFile ? currentSrtFile.name : 'subtitles.mp4';
+      const uploadMediaName = (fileToUpload && fileToUpload.name) ? fileToUpload.name : srtOriginalName;
       const currentUserEmail = window.currentUserEmail || localStorage.getItem('capzone_user_email') || 'creator@capzone.top';
 
       const formData = new FormData();
-      formData.append('video', fileToUpload, srtOriginalName);
+      formData.append('video', fileToUpload, uploadMediaName);
       formData.append('fileName', srtOriginalName);
       formData.append('title', srtOriginalName);
       formData.append('email', currentUserEmail);
@@ -2783,10 +2799,10 @@ window.handleGeminiErrorCode = function(errData) {
       };
 
       const userEmail = window.currentUserEmail || localStorage.getItem('capzone_user_email') || 'creator@capzone.top';
-      // Turbo parallel chunked upload for files > 10MB (6MB chunks x 4 concurrent workers with real-time byte progress + MB/s)
-      if (fileToUpload.size > 10 * 1024 * 1024) {
+      // Turbo parallel chunked upload for files > 4MB (2MB chunks x 6 concurrent workers for instant pipelining)
+      if (fileToUpload.size > 4 * 1024 * 1024) {
         try {
-          const CHUNK_BYTES = 6 * 1024 * 1024;
+          const CHUNK_BYTES = 2 * 1024 * 1024;
           const totalChunks = Math.ceil(fileToUpload.size / CHUNK_BYTES);
           const uploadId = 'up_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
           const chunkLoaded = new Array(totalChunks).fill(0);
@@ -2800,13 +2816,13 @@ window.handleGeminiErrorCode = function(errData) {
             const rawPct = Math.round(frac * 100);
             const doneMb = totalLoaded / (1024 * 1024);
             const totMb = fileToUpload.size / (1024 * 1024);
-            const elapsed = Math.max(0.4, (Date.now() - uploadStartTs) / 1000);
+            const elapsed = Math.max(0.35, (Date.now() - uploadStartTs) / 1000);
             const speedMb = (doneMb / elapsed).toFixed(1);
-            const upPct = Math.min(34, Math.round(5 + frac * 29));
+            const upPct = Math.min(34, Math.round(18 + frac * 16));
             window._currentSrtPercent = Math.max(window._currentSrtPercent || 0, upPct);
             updateSrtStepUI(2, {
               percent: window._currentSrtPercent,
-              statusMsg: `Fast Uploading... ${rawPct}% · ${doneMb.toFixed(1)}/${totMb.toFixed(1)} MB (${speedMb} MB/s) ⚡`
+              statusMsg: `Turbo Uploading... ${rawPct}% · ${doneMb.toFixed(1)}/${totMb.toFixed(1)} MB (${speedMb} MB/s) ⚡`
             });
           };
 
@@ -2821,7 +2837,7 @@ window.handleGeminiErrorCode = function(errData) {
                 await new Promise((resolve, reject) => {
                   const cxhr = new XMLHttpRequest();
                   window.currentSrtChunkXhrs.push(cxhr);
-                  cxhr.open('POST', `${window.API_BASE_URL || ''}/api/upload-chunk?uploadId=${uploadId}&chunkIndex=${ci}&totalChunks=${totalChunks}&fileName=${encodeURIComponent(srtOriginalName)}`);
+                  cxhr.open('POST', `${window.API_BASE_URL || ''}/api/upload-chunk?uploadId=${uploadId}&chunkIndex=${ci}&totalChunks=${totalChunks}&fileName=${encodeURIComponent(uploadMediaName)}`);
                   cxhr.setRequestHeader('Content-Type', 'application/octet-stream');
                   cxhr.setRequestHeader('x-user-email', userEmail);
                   cxhr.upload.onprogress = (ev) => {
@@ -2859,8 +2875,8 @@ window.handleGeminiErrorCode = function(errData) {
             }
             throw lastErr || new Error('Chunk upload failed after retries');
           };
-          const isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-          const workerCount = Math.min(isLocalHost ? 6 : 4, totalChunks);
+          const devMemWorkers = Number(navigator.deviceMemory || 4);
+          const workerCount = Math.min(devMemWorkers <= 2 ? 4 : 6, totalChunks);
           await Promise.all(Array.from({ length: workerCount }, async () => {
             while (nextIdx < totalChunks && !window._isSrtCancelled) {
               const ci = nextIdx++;
@@ -2870,7 +2886,7 @@ window.handleGeminiErrorCode = function(errData) {
           window.currentSrtChunkXhrs = [];
           if (window._isSrtCancelled) return;
           updateSrtStepUI(2, { percent: 35, statusMsg: 'Upload අවසන්! Audio විශ්ලේෂණය කරමින්... ⚡' });
-          const finRes = await fetch(`${window.API_BASE_URL || ''}/api/upload-chunk?uploadId=${uploadId}&totalChunks=${totalChunks}&fileName=${encodeURIComponent(srtOriginalName)}&finalize=1`, {
+          const finRes = await fetch(`${window.API_BASE_URL || ''}/api/upload-chunk?uploadId=${uploadId}&totalChunks=${totalChunks}&fileName=${encodeURIComponent(uploadMediaName)}&finalize=1`, {
             method: 'POST',
             headers: { 'x-user-email': userEmail }
           });

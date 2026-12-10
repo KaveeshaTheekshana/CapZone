@@ -3068,7 +3068,7 @@ function runMmsSubtitleEngine(audioFilePath, targetLanguage = 'Sinhala', wordsLi
         const funLines = [
             'Freeze වෙලා නෑ හොඳේ! මම Audio එක අහලා දෙබස් හඳුනාගන්න ගමන් ඉන්නේ... 🎧',
             'වචනෙන් වචනේ පරිස්සමට check කරලා ගලපන ගමන් ඉන්නේ... ⚡',
-            'KaveezCloud Engine එකෙන් වැඩේ ලස්සනට හදන ගමන් ඉන්නේ...',
+            'CapZone Studio AI මගින් ඔබේ උපසිරැසි ලස්සනට සකසන ගමන් ඉන්නේ... ⚡',
             'Music හා පසුබිම් ශබ්ද අයින් කරලා කතා කරන ටික විතරක් ගන්න ගමන්... 🎬',
             'සිංහල අකුරු, පිල්ලම් වැරදි හදලා නියමෙටම සකසන ගමන් ඉන්නේ... ✍️',
             'Time ටික millisecond එකටම set කරන ගමන්... තව චුට්ටයි! ⏱️'
@@ -6506,28 +6506,32 @@ const server = http.createServer(async (req, res) => {
         const assembledPath = path.join(uploadDir, assembledName);
         if (isFinalize && totalChunks > 0) {
             try {
-                if (fs.existsSync(assembledPath)) fs.unlinkSync(assembledPath);
-                const outFd = fs.openSync(assembledPath, 'w');
+                try { await fs.promises.unlink(assembledPath); } catch (_) {}
+                const outFh = await fs.promises.open(assembledPath, 'w');
                 try {
-                    const buf = Buffer.allocUnsafe(1024 * 1024);
+                    const buf = Buffer.allocUnsafe(2 * 1024 * 1024);
                     for (let i = 0; i < totalChunks; i++) {
                         const partPath = path.join(uploadDir, `part_${uploadId}_${String(i).padStart(5, '0')}`);
                         if (!fs.existsSync(partPath)) {
                             throw new Error(`Missing upload chunk ${i}/${totalChunks}`);
                         }
-                        const inFd = fs.openSync(partPath, 'r');
+                        const inFh = await fs.promises.open(partPath, 'r');
                         try {
                             let bytesRead = 0;
-                            while ((bytesRead = fs.readSync(inFd, buf, 0, buf.length, null)) > 0) {
-                                fs.writeSync(outFd, buf, 0, bytesRead);
-                            }
+                            do {
+                                const rd = await inFh.read(buf, 0, buf.length, null);
+                                bytesRead = rd.bytesRead;
+                                if (bytesRead > 0) {
+                                    await outFh.write(buf, 0, bytesRead, null);
+                                }
+                            } while (bytesRead > 0);
                         } finally {
-                            fs.closeSync(inFd);
+                            await inFh.close();
                         }
-                        try { fs.unlinkSync(partPath); } catch (e) { }
+                        try { await fs.promises.unlink(partPath); } catch (_) { }
                     }
                 } finally {
-                    fs.closeSync(outFd);
+                    await outFh.close();
                 }
                 res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
                 return res.end(JSON.stringify({ success: true, uploadId, assembled: true, serverFile: assembledName }));
